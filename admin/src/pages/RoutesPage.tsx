@@ -120,6 +120,7 @@ function MapClickHandler({
 
 export function RoutesPage() {
   const mapRef = useRef<L.Map | null>(null);
+  const latestLoad = useRef(0);
   const [stops, setStops] = useState<AdminStopDto[]>([]);
   const [routes, setRoutes] = useState<AdminRouteDto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -161,6 +162,8 @@ export function RoutesPage() {
   const [togglingRoute, setTogglingRoute] = useState(false);
 
   const load = () => {
+    // 저장 전에 시작한 조회가 늦게 끝나도 최신 목록과 로딩 상태를 유지한다.
+    const requestId = ++latestLoad.current;
     setLoading(true);
     setError(null);
     Promise.all([
@@ -168,10 +171,12 @@ export function RoutesPage() {
       api.get<AdminRouteDto[]>("/api/manager/v1/route"),
     ])
       .then(([stopList, routeList]) => {
+        if (requestId !== latestLoad.current) return;
         setStops(stopList);
         setRoutes(routeList);
       })
       .catch((err) => {
+        if (requestId !== latestLoad.current) return;
         setError(
           err instanceof ApiError
             ? `목록을 불러오지 못했습니다. (${err.status})`
@@ -179,6 +184,7 @@ export function RoutesPage() {
         );
       })
       .finally(() => {
+        if (requestId !== latestLoad.current) return;
         setLoading(false);
         setHasLoadedOnce(true);
       });
@@ -379,6 +385,7 @@ export function RoutesPage() {
         ),
       );
       setEditingRoutePk(null);
+      load();
     } catch (err) {
       setEditError(
         err instanceof ApiError
@@ -410,6 +417,7 @@ export function RoutesPage() {
           item.pk === route.pk ? { ...item, [field]: updated[field] } : item,
         ),
       );
+      load();
     } catch (err) {
       const label =
         setting === "deleted" ? "노선 숨김 상태를" : "지연 확인 설정을";

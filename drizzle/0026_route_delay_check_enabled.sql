@@ -1,17 +1,20 @@
 ALTER TABLE "route" ADD COLUMN "delay_check_enabled" boolean DEFAULT false NOT NULL;
 --> statement-breakpoint
--- 기존 환경에서 지정한 UUID만 한 번 이관한다. 빈 목록은 전체 비활성 상태를 유지한다.
+-- 기존 서버처럼 등록된 노선과 일치하는 값만 이관한다.
 DO $$
 DECLARE
-  route_ids uuid[] := string_to_array(current_setting('potg.delay_check_route_ids'), ',')::uuid[];
+  route_ids text[] := ARRAY(
+    SELECT DISTINCT lower(trim(id))
+    FROM unnest(string_to_array(current_setting('potg.delay_check_route_ids', true), ',')) AS ids(id)
+    WHERE trim(id) <> ''
+  );
+  migrated integer;
 BEGIN
-  IF EXISTS (
-    SELECT 1 FROM unnest(route_ids) AS target(pk)
-    WHERE NOT EXISTS (SELECT 1 FROM "route" r WHERE r.pk = target.pk)
-  ) THEN
-    RAISE EXCEPTION 'DELAY_CHECK_ROUTE_IDS contains unknown route IDs';
-  END IF;
-
   UPDATE "route" SET "delay_check_enabled" = true, "updated_at" = now()
-  WHERE pk = ANY(route_ids);
+  WHERE pk::text = ANY(route_ids);
+  GET DIAGNOSTICS migrated = ROW_COUNT;
+  IF migrated < cardinality(route_ids) THEN
+    RAISE WARNING '0026: skipped % invalid or unknown DELAY_CHECK_ROUTE_IDS entries',
+      cardinality(route_ids) - migrated;
+  END IF;
 END $$;

@@ -20,6 +20,9 @@ async function runMigration() {
   console.log("⏳ Running migrations...");
 
   try {
+    client.on("notice", (notice) => {
+      if (notice.severity === "WARNING") console.warn(notice.message);
+    });
     await client.connect();
     // 0026에서만 읽는 기존 배포 설정. 마이그레이션과 같은 연결에 한정한다.
     const legacyRouteIds = (process.env.DELAY_CHECK_ROUTE_IDS ?? "")
