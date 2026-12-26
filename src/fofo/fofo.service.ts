@@ -22,6 +22,7 @@ import { PotEventRepository } from "@src/database/repository/pot-event.repositor
 import { FofoChatStringType } from "@drizzle-schema/fofo-chat-msg";
 import { FofoChatReservationEntity } from "@src/database/entity/fofo-chat-reservation.entity";
 import { FofoChatDeliveryRepository } from "@src/database/repository/fofo-chat-delivery.repository";
+import { RouteRepository } from "@src/database/repository/route.repository";
 import { PotRoomRepository } from "@src/database/repository/pot-room.repository";
 import { PotEvent } from "@src/pot/event/pot-event";
 import {
@@ -60,6 +61,7 @@ export class FofoService implements OnModuleInit {
     private readonly potService: PotService,
     private readonly deliveryRepository: FofoChatDeliveryRepository,
     private readonly potRoomRepository: PotRoomRepository,
+    private readonly routeRepository: RouteRepository,
   ) {}
 
   async onModuleInit() {
@@ -108,7 +110,7 @@ export class FofoService implements OnModuleInit {
       if (
         !pot.pk ||
         pot.isArchived ||
-        !(await this.shouldSendReservation(type, pot))
+        !(await this.shouldSendReservation(type, pot, tx))
       ) {
         await this.fofoChatReservationRepository.deleteByPk(pk, tx);
         return;
@@ -172,6 +174,7 @@ export class FofoService implements OnModuleInit {
   private async shouldSendReservation(
     type: FofoChatStringType,
     pot: Pot,
+    tx: TxType,
   ): Promise<boolean> {
     switch (type) {
       case "popo-departure-confirm-request-v1":
@@ -183,7 +186,12 @@ export class FofoService implements OnModuleInit {
       case "popo-accounting-reminder-v1":
         return !pot.accountingRequestUserId;
       case "fofo-delay-check-request-v1":
-        return !!pot.departureTime && pot.departureTime > new Date();
+        if (!pot.departureTime || pot.departureTime <= new Date()) return false;
+        // 예약 후 노선의 지연 확인 설정이 바뀌었을 수 있다.
+        return (
+          (await this.routeRepository.findByPk(pot.routePk, tx))
+            ?.delayCheckEnabled === true
+        );
       default:
         return false;
     }

@@ -11,6 +11,11 @@ import { TxType } from "@src/global/types/tx.types";
 import { FofoChatMsgRepository } from "@src/database/repository/fofo-chat-msg.repository";
 import { FofoChatReservationRepository } from "@src/database/repository/fofo-chat-reservation.repository";
 import { FofoChatDeliveryRepository } from "@src/database/repository/fofo-chat-delivery.repository";
+import { AdminRouteService } from "@src/admin-route/admin-route.service";
+import { RouteAdminRepository } from "@src/admin-database/repository/route.admin.repository";
+import { RouteService } from "@src/discovery/route.service";
+import { StopsRepository } from "@src/database/repository/stops.repository";
+import { RouteRepository } from "@src/database/repository/route.repository";
 import { PotRoomRepository } from "@src/database/repository/pot-room.repository";
 import { PotEventRepository } from "@src/database/repository/pot-event.repository";
 import { UserPotRoomRepository } from "@src/database/repository/user-pot-room.repository";
@@ -70,6 +75,7 @@ localTests("Fofo durable reservation processing", () => {
       archiveService,
       new FofoChatDeliveryRepository(dbService),
       new PotRoomRepository(dbService),
+      new RouteRepository(dbService),
     );
     if (initialize) await fofo.onModuleInit();
     return fofo;
@@ -152,7 +158,9 @@ localTests("Fofo durable reservation processing", () => {
 
   it("sends a delay check through the shared durable reservation path", async () => {
     // The seeded policy is disabled by default; enable only this worker's template.
-    const template = service.getFofoChatMsgByType("fofo-delay-check-request-v1");
+    const template = service.getFofoChatMsgByType(
+      "fofo-delay-check-request-v1",
+    );
     jest
       .spyOn(service, "getFofoChatMsgByType")
       .mockReturnValue({ ...template, enabled: true });
@@ -183,8 +191,44 @@ localTests("Fofo durable reservation processing", () => {
     );
   });
 
+  it("drops a pending delay check when the route is disabled", async () => {
+    const template = service.getFofoChatMsgByType(
+      "fofo-delay-check-request-v1",
+    );
+    jest
+      .spyOn(service, "getFofoChatMsgByType")
+      .mockReturnValue({ ...template, enabled: true });
+    await seed("fofo-delay-check-request-v1");
+    const routes = new RouteRepository(database);
+    const stops = new StopsRepository(database);
+    const admin = new AdminRouteService(
+      database,
+      routes,
+      new RouteAdminRepository(database),
+      stops,
+      new RouteService(routes, stops),
+    );
+    const updated = await admin.updateRouteDelayCheck(routePk, {
+      delay_check_enabled: false,
+    });
+    expect(updated.delay_check_enabled).toBe(false);
+    expect((await admin.listRoutes()).find((r) => r.pk === routePk)).toEqual(
+      updated,
+    );
+
+    await service.processReservedFofoChatReservation(reservationPk);
+
+    expect(await messageRows()).toHaveLength(0);
+    expect(
+      await new FofoChatReservationRepository(database).findByPk(reservationPk),
+    ).toBeNull();
+    expect(broadcaster.broadcastReservedPotEvent).not.toHaveBeenCalled();
+  });
+
   it("removes a disabled delay-check reservation without sending an event", async () => {
-    const template = service.getFofoChatMsgByType("fofo-delay-check-request-v1");
+    const template = service.getFofoChatMsgByType(
+      "fofo-delay-check-request-v1",
+    );
     jest
       .spyOn(service, "getFofoChatMsgByType")
       .mockReturnValue({ ...template, enabled: false });
@@ -212,13 +256,17 @@ localTests("Fofo durable reservation processing", () => {
     });
     db = drizzle(pool);
     database = { db } as DatabaseService;
-    [{ pk: routePk }] = await db.select({ pk: route.pk }).from(route).limit(1);
   });
   beforeEach(async () => {
     broadcaster.broadcastReservedPotEvent
       .mockReset()
       .mockResolvedValue(undefined);
     jest.spyOn(Logger.prototype, "error").mockImplementation(() => undefined);
+    const [sample] = await db.select().from(route).limit(1);
+    routePk = randomUUID();
+    await db
+      .insert(route)
+      .values({ ...sample, pk: routePk, delayCheckEnabled: true });
     service = await makeService();
   });
   afterEach(async () => {
@@ -235,6 +283,7 @@ localTests("Fofo durable reservation processing", () => {
         await tx.delete(users).where(eq(users.pk, userPk));
       });
     }
+    await db.delete(route).where(eq(route.pk, routePk));
     potPk = undefined;
     jest.restoreAllMocks();
   });

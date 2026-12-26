@@ -2,7 +2,10 @@ import { BadRequestException, Injectable } from "@nestjs/common";
 import { DatabaseService } from "@src/database/database.service";
 import { RouteRepository } from "@src/database/repository/route.repository";
 import { StopsRepository } from "@src/database/repository/stops.repository";
-import { RouteAdminRepository } from "@src/admin-database/repository/route.admin.repository";
+import {
+  RouteAdminRepository,
+  RouteUpdate,
+} from "@src/admin-database/repository/route.admin.repository";
 import { RouteEntity } from "@src/database/entity/route.entity";
 import { StopsEntity } from "@src/database/entity/stops.entity";
 import { RouteService } from "@src/discovery/route.service";
@@ -12,6 +15,7 @@ import { CreateStopRequestDto } from "@src/admin-route/dto/create-stop.dto";
 import { CreateRouteRequestDto } from "@src/admin-route/dto/create-route.dto";
 import { UpdateStopRequestDto } from "@src/admin-route/dto/update-stop.dto";
 import { UpdateRouteNameRequestDto } from "@src/admin-route/dto/update-route-name.dto";
+import { UpdateRouteDelayCheckRequestDto } from "@src/admin-route/dto/update-route-delay-check.dto";
 import { UpdateRouteDeletedRequestDto } from "@src/admin-route/dto/update-route-deleted.dto";
 import { TxType } from "@src/global/types/tx.types";
 import { Trace } from "@gsainfoteam/nest-observability";
@@ -99,22 +103,8 @@ export class AdminRouteService {
     await this.discoveryRouteService.cacheData();
 
     return [
-      {
-        pk: forward.pk,
-        short_name_kor: forward.shortNameKor,
-        short_name_eng: forward.shortNameEng,
-        is_deleted: forward.isDeleted,
-        from_stop: this.stopToDto(fromStop),
-        to_stop: this.stopToDto(toStop),
-      },
-      {
-        pk: backward.pk,
-        short_name_kor: backward.shortNameKor,
-        short_name_eng: backward.shortNameEng,
-        is_deleted: backward.isDeleted,
-        from_stop: this.stopToDto(toStop),
-        to_stop: this.stopToDto(fromStop),
-      },
+      this.routeToDto({ ...forward, fromStop, toStop }),
+      this.routeToDto({ ...backward, fromStop: toStop, toStop: fromStop }),
     ];
   }
 
@@ -148,67 +138,41 @@ export class AdminRouteService {
     pk: string,
     req: UpdateRouteNameRequestDto,
   ): Promise<AdminRouteDto> {
-    const existing = await this.routeRepository.findByPk(pk);
-    if (!existing) {
-      throw new BadRequestException("Route not found.");
-    }
-
-    const updated = await this.dbService.db.transaction(async (tx: TxType) => {
-      return this.routeAdminRepository.updateName(
-        {
-          pk,
-          fromStopFk: existing.fromStopFk,
-          toStopFk: existing.toStopFk,
-          shortNameKor: req.short_name_kor,
-          shortNameEng: req.short_name_eng,
-        },
-        tx,
-      );
+    return this.updateRoute(pk, {
+      shortNameKor: req.short_name_kor,
+      shortNameEng: req.short_name_eng,
     });
-    await this.discoveryRouteService.cacheData();
-
-    return {
-      pk: updated.pk,
-      short_name_kor: updated.shortNameKor,
-      short_name_eng: updated.shortNameEng,
-      is_deleted: updated.isDeleted,
-      from_stop: this.stopToDto(existing.fromStop),
-      to_stop: this.stopToDto(existing.toStop),
-    };
   }
 
   async updateRouteDeleted(
     pk: string,
     req: UpdateRouteDeletedRequestDto,
   ): Promise<AdminRouteDto> {
-    const existing = await this.routeRepository.findByPk(pk);
-    if (!existing) {
-      throw new BadRequestException("Route not found.");
-    }
+    return this.updateRoute(pk, { isDeleted: req.is_deleted });
+  }
 
+  async updateRouteDelayCheck(
+    pk: string,
+    req: UpdateRouteDelayCheckRequestDto,
+  ): Promise<AdminRouteDto> {
+    return this.updateRoute(pk, { delayCheckEnabled: req.delay_check_enabled });
+  }
+
+  private async updateRoute(
+    pk: string,
+    changes: RouteUpdate,
+  ): Promise<AdminRouteDto> {
     const updated = await this.dbService.db.transaction(async (tx: TxType) => {
-      return this.routeAdminRepository.updateIsDeleted(
-        {
-          pk,
-          fromStopFk: existing.fromStopFk,
-          toStopFk: existing.toStopFk,
-          shortNameKor: existing.shortNameKor,
-          shortNameEng: existing.shortNameEng,
-          isDeleted: req.is_deleted,
-        },
-        tx,
-      );
+      const existing = await this.routeRepository.findByPk(pk, tx);
+      if (!existing) {
+        throw new BadRequestException("Route not found.");
+      }
+      const route = await this.routeAdminRepository.update(pk, changes, tx);
+      return { ...existing, ...route };
     });
     await this.discoveryRouteService.cacheData();
 
-    return {
-      pk: updated.pk,
-      short_name_kor: updated.shortNameKor,
-      short_name_eng: updated.shortNameEng,
-      is_deleted: updated.isDeleted,
-      from_stop: this.stopToDto(existing.fromStop),
-      to_stop: this.stopToDto(existing.toStop),
-    };
+    return this.routeToDto(updated);
   }
 
   private routeToDto(route: RouteEntity): AdminRouteDto {
@@ -217,6 +181,7 @@ export class AdminRouteService {
       short_name_kor: route.shortNameKor,
       short_name_eng: route.shortNameEng,
       is_deleted: route.isDeleted,
+      delay_check_enabled: route.delayCheckEnabled,
       from_stop: this.stopToDto(route.fromStop),
       to_stop: this.stopToDto(route.toStop),
     };

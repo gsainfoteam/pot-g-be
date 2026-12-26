@@ -9,6 +9,7 @@ export class RouteEntity {
   shortNameKor: string;
   shortNameEng: string;
   isDeleted?: boolean;
+  delayCheckEnabled?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 }

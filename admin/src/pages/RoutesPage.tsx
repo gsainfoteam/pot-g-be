@@ -42,6 +42,7 @@ type AdminRouteDto = {
   short_name_kor: string;
   short_name_eng: string;
   is_deleted: boolean;
+  delay_check_enabled: boolean;
   from_stop: AdminStopDto;
   to_stop: AdminStopDto;
 };
@@ -157,7 +158,7 @@ export function RoutesPage() {
   });
   const [editSubmitting, setEditSubmitting] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
-  const [togglingRoutePk, setTogglingRoutePk] = useState<string | null>(null);
+  const [togglingRoute, setTogglingRoute] = useState(false);
 
   const load = () => {
     setLoading(true);
@@ -376,22 +377,30 @@ export function RoutesPage() {
     }
   };
 
-  const toggleRouteDeleted = async (route: AdminRouteDto) => {
-    setTogglingRoutePk(route.pk);
+  const toggleRouteSetting = async (
+    route: AdminRouteDto,
+    setting: "deleted" | "delay-check",
+  ) => {
+    setTogglingRoute(true);
     setEditError(null);
     try {
-      await api.patch(`/api/manager/v1/route/${route.pk}/deleted`, {
-        is_deleted: !route.is_deleted,
-      });
-      load();
+      const updated = await api.patch<AdminRouteDto>(
+        `/api/manager/v1/route/${route.pk}/${setting}`,
+        setting === "deleted"
+          ? { is_deleted: !route.is_deleted }
+          : { delay_check_enabled: !route.delay_check_enabled },
+      );
+      setRoutes((current) =>
+        current.map((item) => (item.pk === route.pk ? updated : item)),
+      );
     } catch (err) {
+      const label =
+        setting === "deleted" ? "노선 숨김 상태를" : "지연 확인 설정을";
       setEditError(
-        err instanceof ApiError
-          ? `노선 숨김 상태를 변경하지 못했습니다. (${err.status})`
-          : "노선 숨김 상태를 변경하지 못했습니다.",
+        `${label} 변경하지 못했습니다.${err instanceof ApiError ? ` (${err.status})` : ""}`,
       );
     } finally {
-      setTogglingRoutePk(null);
+      setTogglingRoute(false);
     }
   };
 
@@ -769,6 +778,7 @@ export function RoutesPage() {
               <th>이름</th>
               <th>출발</th>
               <th>도착</th>
+              <th>지연 확인 알림</th>
               <th>노출</th>
             </tr>
           </thead>
@@ -835,10 +845,22 @@ export function RoutesPage() {
                 <td>{route.from_stop.name_kor}</td>
                 <td>{route.to_stop.name_kor}</td>
                 <td>
+                  <label className="fofo-message-switch">
+                    <input
+                      type="checkbox"
+                      checked={route.delay_check_enabled}
+                      disabled={togglingRoute}
+                      aria-label={`${route.from_stop.name_kor} → ${route.to_stop.name_kor} 지연 확인 알림`}
+                      onChange={() => toggleRouteSetting(route, "delay-check")}
+                    />
+                    {route.delay_check_enabled ? "대상" : "제외"}
+                  </label>
+                </td>
+                <td>
                   <button
                     className="button secondary icon-button"
-                    disabled={togglingRoutePk === route.pk}
-                    onClick={() => toggleRouteDeleted(route)}
+                    disabled={togglingRoute}
+                    onClick={() => toggleRouteSetting(route, "deleted")}
                     title={
                       route.is_deleted
                         ? "숨김 상태 (클릭해서 보이기)"
@@ -855,7 +877,7 @@ export function RoutesPage() {
             ))}
             {!loading && routes.length === 0 && (
               <tr>
-                <td colSpan={4} className="placeholder">
+                <td colSpan={5} className="placeholder">
                   등록된 노선이 없습니다.
                 </td>
               </tr>

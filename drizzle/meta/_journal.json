@@ -183,6 +183,13 @@
       "when": 1795419512646,
       "tag": "0025_rename_delay_check_chat_type",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798250804772,
+      "tag": "0026_route_delay_check_enabled",
+      "breakpoints": true
     }
   ]
 }
