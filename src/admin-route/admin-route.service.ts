@@ -170,7 +170,14 @@ export class AdminRouteService {
       const route = await this.routeAdminRepository.update(pk, changes, tx);
       return { ...existing, ...route };
     });
-    await this.discoveryRouteService.cacheData();
+    // 지연 확인은 DB에서 직접 조회하므로 검색 캐시를 갱신할 필요가 없다.
+    if (
+      changes.shortNameKor !== undefined ||
+      changes.shortNameEng !== undefined ||
+      changes.isDeleted !== undefined
+    ) {
+      await this.discoveryRouteService.cacheData();
+    }
 
     return this.routeToDto(updated);
   }

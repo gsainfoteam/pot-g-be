@@ -360,12 +360,25 @@ export function RoutesPage() {
     setEditSubmitting(true);
     setEditError(null);
     try {
-      await api.patch(`/api/manager/v1/route/${pk}`, {
-        short_name_kor: editRouteForm.short_name_kor.trim(),
-        short_name_eng: editRouteForm.short_name_eng.trim(),
-      });
+      const updated = await api.patch<AdminRouteDto>(
+        `/api/manager/v1/route/${pk}`,
+        {
+          short_name_kor: editRouteForm.short_name_kor.trim(),
+          short_name_eng: editRouteForm.short_name_eng.trim(),
+        },
+      );
+      setRoutes((current) =>
+        current.map((item) =>
+          item.pk === pk
+            ? {
+                ...item,
+                short_name_kor: updated.short_name_kor,
+                short_name_eng: updated.short_name_eng,
+              }
+            : item,
+        ),
+      );
       setEditingRoutePk(null);
-      load();
     } catch (err) {
       setEditError(
         err instanceof ApiError
@@ -390,8 +403,12 @@ export function RoutesPage() {
           ? { is_deleted: !route.is_deleted }
           : { delay_check_enabled: !route.delay_check_enabled },
       );
+      const field =
+        setting === "deleted" ? "is_deleted" : "delay_check_enabled";
       setRoutes((current) =>
-        current.map((item) => (item.pk === route.pk ? updated : item)),
+        current.map((item) =>
+          item.pk === route.pk ? { ...item, [field]: updated[field] } : item,
+        ),
       );
     } catch (err) {
       const label =

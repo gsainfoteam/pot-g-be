@@ -22,6 +22,7 @@ describe("reserved delivery eligibility", () => {
     };
     const pot = {
       pk: "pot",
+      routePk: "route",
       isDeleted: false,
       isArchived: false,
       joinedUserPks: ["joined"],
@@ -35,6 +36,9 @@ describe("reserved delivery eligibility", () => {
     };
     const broadcast = { broadcastReservedPotEvent: jest.fn() };
     const database = { db: { transaction: jest.fn() } };
+    const routes = {
+      findByPk: jest.fn().mockResolvedValue({ delayCheckEnabled: true }),
+    };
     const service = new FofoService(
       database as any,
       {} as any,
@@ -44,9 +48,9 @@ describe("reserved delivery eligibility", () => {
       {} as any,
       repository as any,
       {} as any,
-      {} as any,
+      routes as any,
     );
-    return { service, repository, broadcast, pot, delivery, database };
+    return { service, repository, broadcast, pot, delivery, database, routes };
   }
   beforeEach(() => {
     jest.useFakeTimers();
@@ -87,13 +91,31 @@ describe("reserved delivery eligibility", () => {
         if (legacy) delivery.expiresAt = null;
         jest.advanceTimersByTime(30_000);
         await service.processPendingDeliveries();
-        expect(broadcast.broadcastReservedPotEvent.mock.calls[0][1]).toEqual([]);
+        expect(broadcast.broadcastReservedPotEvent.mock.calls[0][1]).toEqual(
+          [],
+        );
       }
     },
   );
 
+  it.each(["fofo-delay-check-request-v1", "popo-delay-check-request-v1"])(
+    "finishes %s without broadcasting when disabled before the first delivery",
+    async (type) => {
+      const { service, delivery, broadcast, repository, routes } = setup();
+      delivery.events = [{ ...event, data: { popo_chat_type: type } }];
+      routes.findByPk.mockResolvedValue({ delayCheckEnabled: false });
+      await service.processPendingDeliveries();
+      expect(routes.findByPk).toHaveBeenCalledWith("route");
+      expect(broadcast.broadcastReservedPotEvent).not.toHaveBeenCalled();
+      expect(repository.finishAttempt).toHaveBeenCalledWith(
+        "delivery",
+        "lease",
+      );
+    },
+  );
+
   it("retains archive recipients after membership has ended", async () => {
-    const { service, pot, delivery, broadcast } = setup();
+    const { service, pot, delivery, broadcast, routes } = setup();
     pot.isArchived = true;
     pot.joinedUserPks = [];
     delivery.events = [
@@ -105,6 +127,7 @@ describe("reserved delivery eligibility", () => {
     ];
     delivery.expiresAt = null;
     await service.processPendingDeliveries();
+    expect(routes.findByPk).not.toHaveBeenCalled();
     expect(broadcast.broadcastReservedPotEvent.mock.calls[0][1]).toEqual([
       "joined",
       "left",

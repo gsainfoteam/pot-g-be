@@ -2,7 +2,7 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import { PgDialect } from "drizzle-orm/pg-core";
-import { Pool } from "pg";
+import { Client } from "pg";
 import * as dotenv from "dotenv";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,15 +11,25 @@ import { join } from "node:path";
 dotenv.config();
 
 async function runMigration() {
-  const pool = new Pool({
+  const client = new Client({
     connectionString: process.env.DATABASE_URL,
   });
 
-  const db = drizzle<Record<never, never>>(pool);
+  const db = drizzle<Record<never, never>, Client>(client);
 
   console.log("⏳ Running migrations...");
 
   try {
+    await client.connect();
+    // 0026에서만 읽는 기존 배포 설정. 마이그레이션과 같은 연결에 한정한다.
+    const legacyRouteIds = (process.env.DELAY_CHECK_ROUTE_IDS ?? "")
+      .split(",")
+      .map((id) => id.trim())
+      .filter(Boolean);
+    await client.query(
+      "SELECT set_config('potg.delay_check_route_ids', $1, false)",
+      [legacyRouteIds.join(",")],
+    );
     const config = {
       migrationsFolder: "./drizzle",
       migrationsSchema: "public",
@@ -51,12 +61,11 @@ async function runMigration() {
       config,
     );
     console.log("✅ Migrations completed successfully");
-    process.exit(0);
   } catch (error) {
     console.error("❌ Migration failed:", error);
-    process.exit(1);
+    process.exitCode = 1;
   } finally {
-    await pool.end();
+    await client.end();
   }
 }
 

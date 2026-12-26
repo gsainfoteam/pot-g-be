@@ -201,17 +201,20 @@ localTests("Fofo durable reservation processing", () => {
     await seed("fofo-delay-check-request-v1");
     const routes = new RouteRepository(database);
     const stops = new StopsRepository(database);
+    const discovery = new RouteService(routes, stops);
+    const refresh = jest.spyOn(discovery, "cacheData");
     const admin = new AdminRouteService(
       database,
       routes,
       new RouteAdminRepository(database),
       stops,
-      new RouteService(routes, stops),
+      discovery,
     );
     const updated = await admin.updateRouteDelayCheck(routePk, {
       delay_check_enabled: false,
     });
     expect(updated.delay_check_enabled).toBe(false);
+    expect(refresh).not.toHaveBeenCalled();
     expect((await admin.listRoutes()).find((r) => r.pk === routePk)).toEqual(
       updated,
     );
@@ -223,6 +226,37 @@ localTests("Fofo durable reservation processing", () => {
       await new FofoChatReservationRepository(database).findByPk(reservationPk),
     ).toBeNull();
     expect(broadcaster.broadcastReservedPotEvent).not.toHaveBeenCalled();
+  });
+
+  it("finishes a failed delay check without retrying after its route is disabled", async () => {
+    const template = service.getFofoChatMsgByType(
+      "fofo-delay-check-request-v1",
+    );
+    jest
+      .spyOn(service, "getFofoChatMsgByType")
+      .mockReturnValue({ ...template, enabled: true });
+    await seed("fofo-delay-check-request-v1");
+    broadcaster.broadcastReservedPotEvent.mockRejectedValueOnce(
+      new Error("Network unavailable"),
+    );
+    await service.processReservedFofoChatReservation(reservationPk);
+    const delivery = eq(fofoChatDelivery.pk, reservationPk);
+    const pending = () => db.select().from(fofoChatDelivery).where(delivery);
+    expect(await pending()).toHaveLength(1);
+    expect(broadcaster.broadcastReservedPotEvent).toHaveBeenCalledTimes(1);
+
+    await db
+      .update(route)
+      .set({ delayCheckEnabled: false })
+      .where(eq(route.pk, routePk));
+    await db
+      .update(fofoChatDelivery)
+      .set({ nextAttemptAt: new Date(Date.now() - 1000) })
+      .where(delivery);
+    await service.processPendingDeliveries();
+
+    expect(broadcaster.broadcastReservedPotEvent).toHaveBeenCalledTimes(1);
+    expect(await pending()).toHaveLength(0);
   });
 
   it("removes a disabled delay-check reservation without sending an event", async () => {

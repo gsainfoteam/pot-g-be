@@ -222,6 +222,15 @@ export class FofoService implements OnModuleInit {
             (event.data as { popo_chat_type?: string }).popo_chat_type,
           ),
       );
+      // 최초 전달과 재시도 모두 예약 처리 이후의 노선 설정을 따른다.
+      if (
+        delayCheck &&
+        (!pot.routePk ||
+          !(await this.routeRepository.findByPk(pot.routePk))
+            ?.delayCheckEnabled)
+      ) {
+        return this.deliveryRepository.finishAttempt(pk, delivery.leaseToken);
+      }
       // Old queued deliveries may not yet have expiresAt populated.
       const expiresAt =
         delivery.expiresAt ?? (delayCheck ? pot.departureTime : undefined);
