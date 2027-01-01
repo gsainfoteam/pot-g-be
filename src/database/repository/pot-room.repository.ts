@@ -77,7 +77,6 @@ export class PotRoomRepository {
     starts_at?: Date,
     ends_at?: Date,
   ): Promise<PotRoomEntity[]> {
-    const startTime = Date.now();
     const results = await this.dbService.db
       .select({
         pk: potRoom.pk,
@@ -173,7 +172,6 @@ export class PotRoomRepository {
     userPk: string,
     chatEventType: PotEventStringType,
   ): Promise<PotRoomEntity[]> {
-    const startTime = Date.now();
     const results = await this.dbService.db
       .select({
         pk: potRoom.pk,

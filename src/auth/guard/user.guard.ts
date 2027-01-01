@@ -3,7 +3,7 @@ import { AuthGuard } from "@nestjs/passport";
 
 @Injectable()
 export class UserGuard extends AuthGuard("user-jwt") {
-  handleRequest(err: any, user: any, info: any, _) {
+  handleRequest(err: any, user: any, info: any) {
     if (err || !user) {
       console.log(`Authentication failed:`, {
         error: err?.message,

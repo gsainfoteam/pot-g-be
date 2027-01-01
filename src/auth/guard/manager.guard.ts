@@ -3,7 +3,7 @@ import { AuthGuard } from "@nestjs/passport";
 
 @Injectable()
 export class ManagerGuard extends AuthGuard("manager-jwt") {
-  handleRequest(err: any, user: any, info: any, _) {
+  handleRequest(err: any, user: any, info: any) {
     if (err || !user) {
       if (info?.name === "TokenExpiredError") {
         throw new UnauthorizedException("Token expired");

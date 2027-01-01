@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleInit } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { IFcmService } from "./fcm.interface";
 import { PushMessageDto, BulkPushMessageDto } from "./dto/push-message.dto";
 import { FcmResult, BulkFcmResult } from "./fcm.service";
