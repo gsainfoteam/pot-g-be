@@ -23,5 +23,5 @@ sequenceDiagram
     Server-->>Member: user_kick_v1
     Server-->>Host: user_kick_v1
   end
-  Note over Host,Server: 출발 확정 뒤 정산 요청 전에는 퇴장 불가, 확정 뒤 강퇴 불가<br/>송금 확인이 안 된 대상자는 퇴장·강퇴 불가<br/>탈퇴도 모든 팟에 같은 퇴장 규칙을 적용한다 — user/post-user-withdraw.md<br/>알려진 문제(PGB-131): 정산 요청자가 먼저 나가면 남은 인원이 못 나갈 수 있다
+  Note over Host,Server: 출발 확정 뒤 정산 요청 전에는 퇴장 불가, 확정 뒤 강퇴 불가<br/>송금 확인이 안 된 대상자는 퇴장·강퇴 불가<br/>탈퇴도 모든 팟에 같은 퇴장 규칙을 적용한다 — user/post-user-withdraw.md<br/>송금 확인이 안 된 대상자가 남아 있으면 정산 요청자도 퇴장 불가 (NotYetPaymentCompleted)
 ```

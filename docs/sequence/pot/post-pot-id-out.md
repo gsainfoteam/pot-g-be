@@ -25,9 +25,9 @@ sequenceDiagram
   end
   Note over PotService: PotEventReducer.reduce(user_leave_v1, 검증 포함)
   alt 검증 실패
-    PotService--xClient: 201 {result: PotAlreadyClosed / UserNotInPot / NotYetPaymentConfirmed / AfterDepartureConfirmed}
+    PotService--xClient: 201 {result: PotAlreadyClosed / UserNotInPot / NotYetPaymentConfirmed / NotYetPaymentCompleted / AfterDepartureConfirmed}
   end
-  Note over PotService: 정산 대상인데 미확인이면 NotYetPaymentConfirmed<br/>출발 확정 후 정산 요청 전이면 AfterDepartureConfirmed
+  Note over PotService: 정산 대상인데 미확인이면 NotYetPaymentConfirmed<br/>정산 요청자인데 미확인 대상이 남으면 NotYetPaymentCompleted<br/>출발 확정 후 정산 요청 전이면 AfterDepartureConfirmed
   rect rgba(120, 120, 120, 0.12)
     Note over PotService,PostgreSQL: transaction (DatabaseService.db.transaction)
     PotService->>PostgreSQL: INSERT pot_event(user_leave_v1, host_changed_to)

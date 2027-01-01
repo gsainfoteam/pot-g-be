@@ -100,6 +100,12 @@ describe("accounting edge cases", () => {
       "NotYetPaymentCompleted",
     );
     expect((await post(b, `pot/${id}/out`, {})).result).toBe("OK");
+    expect((await post(a, `pot/${id}/out`, {})).result).toBe(
+      "NotYetPaymentCompleted",
+    );
+
+    await post(a, `accounting/pot/${id}/confirm`, confirm([c]));
+    expect((await post(a, `pot/${id}/out`, {})).result).toBe("OK");
   });
 
   it("ignores a confirmation for someone who was not asked to pay", async () => {
