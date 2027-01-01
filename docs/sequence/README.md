@@ -4,6 +4,17 @@
 
 ## 목록
 
+### scenario — 상황별 흐름 (여러 API·WS 를 묶어서)
+
+| 파일 | 내용 |
+| --- | --- |
+| [앱 시작과 로그인](scenario/app-launch.md) | 버전 확인부터 WS 인증까지의 클라이언트 권장 순서 (서버가 순서를 강제하지는 않는다) |
+| [Access token 만료](scenario/token-expiry.md) | REST 는 401 뒤 재발급·재시도, WS 는 다음 메시지를 보낼 때 재인증을 요구받는다 |
+| [채팅방 진입과 동기화](scenario/chat-room-sync.md) | 현재 상태는 info, 과거 이벤트는 events, 이후는 WS. 재연결 때도 같다 |
+| [오프라인·ACK 누락과 푸시](scenario/offline-push.md) | 연결이 없거나 ACK 가 없으면 FCM 으로 알리고, 앱은 다시 동기화한다 |
+| [팟 한 건의 전체 흐름](scenario/pot-lifecycle.md) | 생성부터 해산까지. 포포 메시지 시각은 DB 의 정책(offset) 을 따른다 |
+| [퇴장·방장 변경·강퇴](scenario/member-change.md) | 인원이 바뀌는 상황과 막히는 조건 |
+
 ### flow — 여러 API 가 공유하는 흐름, WebSocket, 스케줄러
 
 | 파일 | 내용 |
