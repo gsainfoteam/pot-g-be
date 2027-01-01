@@ -57,7 +57,7 @@
 | [POST /api/v1/pot/create](pot/post-pot-create.md) | 팟 생성. 생성자가 방장이 되고 포포 메시지를 예약한다 |
 | [POST /api/v1/pot/:potPk/departure/confirm](pot/post-pot-id-departure-confirm.md) | 방장의 출발 시간 확정. 행 잠금으로 중복 확정을 막고 포포 예약을 갱신한다 |
 | [POST /api/v1/pot/:potPk/in](pot/post-pot-id-in.md) | 팟 참여 |
-| [POST /api/v1/pot/:potPk/kick](pot/post-pot-id-kick.md) | 방장의 강퇴 (body user_id, DTO 검증 없음) |
+| [POST /api/v1/pot/:potPk/kick](pot/post-pot-id-kick.md) | 방장의 강퇴 (body user_id 필수, UUID) |
 | [POST /api/v1/pot/:potPk/out](pot/post-pot-id-out.md) | 팟 퇴장. 방장이면 다음 사람에게 넘기고, 마지막이면 해산 |
 | [POST /api/v1/pot/:potPk/report](pot/post-pot-id-report.md) | 팟 참여자 신고. DB 저장 후 Slack report 채널 알림 |
 

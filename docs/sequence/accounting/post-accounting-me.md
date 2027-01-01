@@ -7,6 +7,7 @@ sequenceDiagram
   autonumber
   actor Client
   participant Guard as UserGuard
+  participant Pipe as ValidationPipe
   participant Controller as AccountingController
   participant AccountingService
   participant UserBankRepository
@@ -14,7 +15,11 @@ sequenceDiagram
 
   Client->>Guard: POST /api/v1/accounting/me
   Note over Client,Guard: ref: UserGuard — flow/auth-guards.md<br/>401 Token expired / Invalid token / Token not active / Authentication failed
-  Guard->>Controller: 요청 전달
+  Guard->>Pipe: 본문 검증
+  alt bank_pk 또는 account 누락 또는 타입 오류, 빈 bank_pk
+    Pipe--xClient: 400 Bad Request Exception
+  end
+  Pipe->>Controller: 요청 전달
   Controller->>AccountingService: changeAccounting(bank_pk, account)
   alt bank_pk 가 은행 캐시에 없음
     AccountingService--xClient: 400 Invalid bank_pk

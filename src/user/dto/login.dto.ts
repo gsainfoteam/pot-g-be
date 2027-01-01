@@ -1,13 +1,19 @@
+import { IsNotEmpty, IsString } from "class-validator";
+
 export class LoginRequestDto {
   /**
    * 인포팀 IdP access token
    * @example <idp_access_token>
    */
+  @IsNotEmpty()
+  @IsString()
   token: string;
   /**
    * 기기 고유 ID
    * @example 00000000-0000-4000-8000-000000000001
    */
+  @IsNotEmpty()
+  @IsString()
   device_id: string;
 }
 

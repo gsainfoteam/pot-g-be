@@ -7,6 +7,7 @@ sequenceDiagram
   autonumber
   actor Client
   participant Guard as UserGuard
+  participant Pipe as ValidationPipe
   participant Controller as UserController
   participant UserService
   participant UserAlarmSettingRepository
@@ -14,7 +15,11 @@ sequenceDiagram
 
   Client->>Guard: POST /api/v1/user/push
   Note over Client,Guard: ref: UserGuard — flow/auth-guards.md<br/>401 Token expired / Invalid token / Token not active / Authentication failed
-  Guard->>Controller: 요청 전달
+  Guard->>Pipe: 본문 검증
+  alt 푸시 설정 값이 불리언이 아님
+    Pipe--xClient: 400 Bad Request Exception
+  end
+  Pipe->>Controller: 요청 전달
   Controller->>UserService: setPushSettings(chat_push, marketing_push, pot_in_out_push)
   UserService->>UserAlarmSettingRepository: findByDeviceFk(devicePk)
   UserAlarmSettingRepository->>PostgreSQL: SELECT user_alarm_setting

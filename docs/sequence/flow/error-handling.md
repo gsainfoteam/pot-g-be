@@ -6,13 +6,21 @@ PGB-129 · HTTP 는 AllExceptionsFilter 가 응답한다. WS 예외는 클라이
 sequenceDiagram
   autonumber
   actor Client
+  participant DTO as ValidationPipe
+  participant UUID as ParseUUIDPipe
   participant Controller
   participant Filter as AllExceptionsFilter
   participant Gateway as WebsocketGateway
   participant WsHandler as WsExceptionsHandler
   participant Slack
 
-  alt HTTP: HttpException
+  alt HTTP: 입력 검증 실패
+    DTO->>Filter: throw BadRequestException
+    Filter-->>Client: 400 Bad Request Exception
+  else HTTP: potPk 가 UUID 아님
+    UUID->>Filter: throw BadRequestException
+    Filter-->>Client: 400 Validation failed (uuid is expected)
+  else HTTP: HttpException
     Controller->>Filter: throw
     Filter-->>Client: status, {statusCode, message}
   else HTTP: 그 밖의 예외

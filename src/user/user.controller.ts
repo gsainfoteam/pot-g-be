@@ -32,6 +32,7 @@ export class UserController {
    * @remarks 처음 로그인하면 계정이 만들어지고 푸시 설정은 모두 켜집니다.
    */
   @ApiErrors(401, "Unauthorized")
+  @ApiErrors(400, "Bad Request Exception")
   @Post("/login")
   async login(@Body() req: LoginRequestDto): Promise<LoginResponseDto> {
     return await this.userService.login(req);
@@ -48,6 +49,7 @@ export class UserController {
     "Invalid refresh token",
     "User Not Found",
   )
+  @ApiErrors(400, "Bad Request Exception")
   @Post("/refresh")
   async refresh(@Body() req: RefreshRequestDto): Promise<RefreshResponseDto> {
     return this.userService.refresh(req);
@@ -60,6 +62,7 @@ export class UserController {
    */
   @ApiResults()
   @ApiErrors(403, "Device not found")
+  @ApiErrors(400, "Bad Request Exception")
   @Post("/device")
   @UseGuards(UserGuard)
   @ApiUserAuth()
@@ -83,6 +86,7 @@ export class UserController {
    *
    * @remarks 기기별 설정이며, 응답에는 전체 설정이 옵니다.
    */
+  @ApiErrors(400, "Bad Request Exception")
   @Post("/push")
   @UseGuards(UserGuard)
   @ApiUserAuth()
@@ -114,6 +118,7 @@ export class UserController {
 
   /** 약관 동의 추가 */
   @ApiResults()
+  @ApiErrors(400, "Bad Request Exception")
   @Post("/consent")
   @UseGuards(UserGuard)
   @ApiUserAuth()

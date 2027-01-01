@@ -6,6 +6,7 @@ PGB-129 · IdP 토큰 로그인. 처음이면 사용자/기기를 만들고 토�
 sequenceDiagram
   autonumber
   actor Client
+  participant Pipe as ValidationPipe
   participant Controller as UserController
   participant UserService
   participant InfoteamIdpService as InfoteamIdpService
@@ -15,7 +16,11 @@ sequenceDiagram
   participant UserAuthService
   participant PostgreSQL@{ "type": "database" }
 
-  Client->>Controller: POST /api/v1/user/login
+  Client->>Pipe: POST /api/v1/user/login
+  alt token 또는 device_id 누락, 빈 문자열 또는 타입 오류
+    Pipe--xClient: 400 Bad Request Exception
+  end
+  Pipe->>Controller: 요청 전달
   Controller->>UserService: login(token, device_id)
   UserService->>InfoteamIdpService: validateAccessToken(token)
   InfoteamIdpService->>IdP: GET /oauth/userinfo

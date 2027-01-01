@@ -3,12 +3,13 @@ import {
   ApiResults,
   ApiUserAuth,
 } from "@src/global/decorator/api-docs.decorator";
-import { ApiBody, ApiTags } from "@nestjs/swagger";
+import { ApiTags } from "@nestjs/swagger";
 import {
   Body,
   Controller,
   Get,
   Param,
+  ParseUUIDPipe,
   Post,
   Query,
   UseGuards,
@@ -27,6 +28,7 @@ import {
 } from "@src/pot/dto/pot.event.dto";
 import { PotOverviewDto } from "@src/pot/dto/pot.overview.dto";
 import { ConfirmDepartureTimeDto } from "@src/pot/dto/confirm-departure-time.pot.dto";
+import { KickUserReqDto } from "@src/pot/dto/kick-user.pot.dto";
 import { ReportUserReqDto } from "@src/pot/dto/report-user.pot.dto";
 
 @ApiTags("pot")
@@ -54,7 +56,7 @@ export class PotController {
     ],
     CreatePotResDto,
   )
-  @ApiErrors(400, "Route not found")
+  @ApiErrors(400, "Route not found", "Bad Request Exception")
   @Post("/create")
   @UseGuards(UserGuard)
   async createPot(
@@ -80,12 +82,12 @@ export class PotController {
    *
    * @remarks 전체 이벤트를 받지 않아도 지금 상태를 알 수 있습니다. 채팅 내용은 없으니 `/events` 로 조회하세요.
    */
-  @ApiErrors(400, "Pot not found")
+  @ApiErrors(400, "Pot not found", "Validation failed (uuid is expected)")
   @ApiErrors(403, "User not in pot")
   @Get("/:potPk/info")
   @UseGuards(UserGuard)
   async getPotInfo(
-    @Param("potPk") potPk: string,
+    @Param("potPk", ParseUUIDPipe) potPk: string,
     @GetUser() userCtx: UserContext,
   ): Promise<PotInfoDto> {
     return this.potService.getPotInfo(potPk, userCtx);
@@ -96,10 +98,12 @@ export class PotController {
    *
    * @remarks 입장하기 전에 기본 정보를 보여줄 때 씁니다.
    */
-  @ApiErrors(400, "Pot not found")
+  @ApiErrors(400, "Pot not found", "Validation failed (uuid is expected)")
   @Get("/:potPk/overview")
   @UseGuards(UserGuard)
-  async getPotOverview(@Param("potPk") potPk: string): Promise<PotOverviewDto> {
+  async getPotOverview(
+    @Param("potPk", ParseUUIDPipe) potPk: string,
+  ): Promise<PotOverviewDto> {
     return this.potService.getPotOverview(potPk);
   }
 
@@ -110,10 +114,15 @@ export class PotController {
    * 지금 상태는 `/info` 로 알 수 있으므로 전부 받을 필요는 없습니다. 받은 이벤트는 앱에 캐시하고, 위로 스크롤할 때 이어서 조회하세요.
    */
   @ApiErrors(403, "User not in pot")
+  @ApiErrors(
+    400,
+    "Bad Request Exception",
+    "Validation failed (uuid is expected)",
+  )
   @Get(":potPk/events")
   @UseGuards(UserGuard)
   async getPotEvents(
-    @Param("potPk") potPk: string,
+    @Param("potPk", ParseUUIDPipe) potPk: string,
     @Query() req: PotEventListReqDto,
     @GetUser()
     userCtx: UserContext,
@@ -135,10 +144,11 @@ export class PotController {
     "PotFull",
     "AfterDepartureConfirmed",
   ])
+  @ApiErrors(400, "Validation failed (uuid is expected)")
   @Post("/:potPk/in")
   @UseGuards(UserGuard)
   async enterPot(
-    @Param("potPk") potPk: string,
+    @Param("potPk", ParseUUIDPipe) potPk: string,
     @GetUser() userCtx: UserContext,
   ): Promise<BaseResultDto> {
     return this.potService.enterPot(potPk, userCtx);
@@ -162,10 +172,11 @@ export class PotController {
     "NotYetPaymentCompleted",
     "AfterDepartureConfirmed",
   ])
+  @ApiErrors(400, "Validation failed (uuid is expected)")
   @Post("/:potPk/out")
   @UseGuards(UserGuard)
   async leavePot(
-    @Param("potPk") potPk: string,
+    @Param("potPk", ParseUUIDPipe) potPk: string,
     @GetUser() userCtx: UserContext,
   ): Promise<BaseResultDto> {
     return this.potService.leavePot(potPk, userCtx);
@@ -181,19 +192,6 @@ export class PotController {
    * - `NotYetPaymentConfirmed`: 대상자의 입금 확인이 안 됨
    * - `PotNotExist`, `PotAlreadyClosed`
    */
-  @ApiBody({
-    schema: {
-      type: "object",
-      required: ["user_id"],
-      properties: {
-        user_id: {
-          type: "string",
-          format: "uuid",
-          example: "7c1d9f3e-2a44-4b8a-9c0e-5d2f8a6b1e22",
-        },
-      },
-    },
-  })
   @ApiResults([
     "PotNotExist",
     "PotAlreadyClosed",
@@ -203,14 +201,19 @@ export class PotController {
     "UserNotInPot",
     "NotYetPaymentConfirmed",
   ])
+  @ApiErrors(
+    400,
+    "Bad Request Exception",
+    "Validation failed (uuid is expected)",
+  )
   @Post("/:potPk/kick")
   @UseGuards(UserGuard)
   async kickUserFromPot(
-    @Param("potPk") potPk: string,
-    @Body("user_id") targetUserId: string,
+    @Param("potPk", ParseUUIDPipe) potPk: string,
+    @Body() req: KickUserReqDto,
     @GetUser() userCtx: UserContext,
   ): Promise<BaseResultDto> {
-    return this.potService.kickUserFromPot(potPk, targetUserId, userCtx);
+    return this.potService.kickUserFromPot(potPk, req.user_id, userCtx);
   }
 
   /**
@@ -230,11 +233,15 @@ export class PotController {
     "BeforeNow",
     "NotInAvailableTimeRange",
   ])
-  @ApiErrors(400, "Bad Request Exception")
+  @ApiErrors(
+    400,
+    "Bad Request Exception",
+    "Validation failed (uuid is expected)",
+  )
   @Post("/:potPk/departure/confirm")
   @UseGuards(UserGuard)
   async confirmDepartureTime(
-    @Param("potPk") potPk: string,
+    @Param("potPk", ParseUUIDPipe) potPk: string,
     @Body() req: ConfirmDepartureTimeDto,
     @GetUser() userCtx: UserContext,
   ): Promise<BaseResultDto> {
@@ -252,12 +259,13 @@ export class PotController {
     "Pot not found",
     "Report target user not in pot",
     "Bad Request Exception",
+    "Validation failed (uuid is expected)",
   )
   @ApiErrors(403, "User not in pot")
   @Post("/:potPk/report")
   @UseGuards(UserGuard)
   async reportUser(
-    @Param("potPk") potPk: string,
+    @Param("potPk", ParseUUIDPipe) potPk: string,
     @Body() req: ReportUserReqDto,
     @GetUser() userCtx: UserContext,
   ): Promise<BaseResultDto> {
