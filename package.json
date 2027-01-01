@@ -105,7 +105,7 @@
       "json",
       "ts"
     ],
-    "rootDir": "src",
+    "rootDir": ".",
     "testRegex": ".*\\.spec\\.ts$",
     "transform": {
       "^.+\\.(t|j)s$": [
@@ -113,24 +113,40 @@
         {
           "astTransformers": {
             "before": [
-              "<rootDir>/../test/swagger-transformer.js"
+              "<rootDir>/test/swagger-transformer.js"
             ]
           }
         }
       ]
     },
     "collectCoverageFrom": [
-      "**/*.(t|j)s"
+      "src/**/*.{service,guard,filter,gateway,client,scheduler,strategy}.ts",
+      "src/**/*{reducer,validator}.ts",
+      "src/**/model/*.ts",
+      "src/pot/event/v1/*-event.ts",
+      "libs/**/*.service.ts"
     ],
-    "coverageDirectory": "../coverage",
+    "coverageDirectory": "coverage",
+    "coverageThreshold": {
+      "global": {
+        "statements": 90,
+        "branches": 80,
+        "functions": 90,
+        "lines": 90
+      }
+    },
     "testEnvironment": "node",
     "moduleNameMapper": {
-      "^@src/(.*)$": "<rootDir>/$1",
-      "^@drizzle-schema/(.*)$": "<rootDir>/../drizzle/schema/$1",
-      "^@lib/infoteam-idp$": "<rootDir>/../libs/infoteam-idp/src",
-      "^@lib/infoteam-idp/(.*)$": "<rootDir>/../libs/infoteam-idp/src/$1",
-      "^@kubiks/otel-drizzle$": "<rootDir>/../jest.mocks/otel-drizzle.js",
-      "^@gsainfoteam/nest-observability$": "<rootDir>/../jest.mocks/nest-observability.js"
-    }
+      "^@src/(.*)$": "<rootDir>/src/$1",
+      "^@drizzle-schema/(.*)$": "<rootDir>/drizzle/schema/$1",
+      "^@lib/infoteam-idp$": "<rootDir>/libs/infoteam-idp/src",
+      "^@lib/infoteam-idp/(.*)$": "<rootDir>/libs/infoteam-idp/src/$1",
+      "^@kubiks/otel-drizzle$": "<rootDir>/jest.mocks/otel-drizzle.js",
+      "^@gsainfoteam/nest-observability$": "<rootDir>/jest.mocks/nest-observability.js"
+    },
+    "roots": [
+      "<rootDir>/src",
+      "<rootDir>/libs"
+    ]
   }
 }

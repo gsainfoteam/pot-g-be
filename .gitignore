@@ -11,3 +11,10 @@ dist
 .idea
 
 logs/
+
+# jest --coverage
+coverage/
+test-results.json
+
+# Claude Code worktrees
+.claude/worktrees/

@@ -52,7 +52,7 @@ export const AssertIfUserAccountingRequestingAndNotCompleted = (
 ) => {
   if (
     pot.accountingRequestUserId === userId &&
-    pot.accountingRequestedUserPks.includes(userId)
+    pot.accountingRequestedUserPks.length > 0
   ) {
     throw new PotEventError(BaseResultDto.NotYetPaymentCompleted);
   }

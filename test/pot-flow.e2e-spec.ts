@@ -227,8 +227,7 @@ describe("pot flow: create, join, leave, confirm departure, accounting", () => {
     return potPk;
   }
 
-  // 알려진 버그를 지금 동작 그대로 고정. 고치면 실패하므로 그때 기대값을 바꿈
-  it("known bug: lets the payer leave before everyone has paid", async () => {
+  it("does not let the payer leave before everyone has paid", async () => {
     const potPk = await departedPot(a, c);
     const requested = await ctx.post(
       `/api/v1/accounting/pot/${potPk}/request`,
@@ -238,10 +237,10 @@ describe("pot flow: create, join, leave, confirm departure, accounting", () => {
     expect(requested.result).toBe("OK");
 
     const res = await ctx.post(`/api/v1/pot/${potPk}/out`, a);
-    // 올바른 값: "NotYetPaymentCompleted"
-    expect(res.result).toBe("OK");
+    expect(res.result).toBe("NotYetPaymentCompleted");
   });
 
+  // 알려진 버그를 지금 동작 그대로 고정. 고치면 실패하므로 그때 기대값을 바꿈
   it("known bug: fails with 500 when saving over a stored account", async () => {
     await ctx.post("/api/v1/accounting/me", d, {
       bank_pk: bankPk,

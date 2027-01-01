@@ -1,0 +1,45 @@
+# POST /api/v1/accounting/pot/:potPk/confirm
+
+PGB-129 · 결제자가 송금 여부를 표시. 전원 완료면 자동 해산 예약
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Client
+  participant Guard as UserGuard
+  participant Controller as AccountingController
+  participant AccountingService
+  participant PotService
+  participant BroadcastingService
+  participant FofoService
+  participant PostgreSQL@{ "type": "database" }
+
+  Client->>Guard: POST /api/v1/accounting/pot/:potPk/confirm
+  Note over Client,Guard: ref: UserGuard — flow/auth-guards.md<br/>401 Token expired / Invalid token / Token not active / Authentication failed
+  Guard->>Controller: 요청 전달
+  Controller->>AccountingService: confirmAccounting(potPk, accounting_results)
+  AccountingService->>PotService: getPot(potPk)
+  PotService->>PostgreSQL: SELECT pot_event
+  alt 팟 없음
+    AccountingService--xClient: 201 {result: PotNotExist}
+  else 정산 요청 전
+    AccountingService--xClient: 201 {result: NotYetRequested}
+  else 요청자가 아님
+    AccountingService--xClient: 201 {result: NotAccountingRequester}
+  end
+  Note over AccountingService: accounting_confirm_v1 reduce (검증 포함)
+  alt 검증 실패
+    AccountingService--xClient: 201 {result: PotAlreadyClosed / NotYetRequested / BeforeDeparture}
+  end
+  rect rgba(120, 120, 120, 0.12)
+    Note over AccountingService,PostgreSQL: transaction (DatabaseService.db.transaction)
+    AccountingService->>PostgreSQL: INSERT pot_event(accounting_confirm_v1)
+  end
+  Note over Controller,FofoService: ── 커밋 뒤 ──
+  AccountingService-)BroadcastingService: asyncBroadcastPotEvent(accounting_confirm_v1)
+  opt 남은 송금 대상 0명
+    AccountingService-)FofoService: send popo-auto-archive-accounting-fin-v1
+    AccountingService-)FofoService: reserve popo-auto-archive-v1 (지금 + offset)
+  end
+  AccountingService-->>Client: 201 {result: OK}
+```
