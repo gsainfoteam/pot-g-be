@@ -1,5 +1,4 @@
 import { INestApplication } from "@nestjs/common";
-import { SwaggerModule } from "@nestjs/swagger";
 import { timingSafeEqual } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 import { AccountingModule } from "@src/accounting/accounting.module";
@@ -33,6 +32,30 @@ AsyncApiStandalone.render(
 </body>
 </html>`;
 
+const SCALAR = "https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.89.0";
+
+const SCALAR_PAGE = `<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PotG API</title>
+</head>
+<body>
+<div id="app"></div>
+<script src="${SCALAR}/dist/browser/standalone.js" integrity="sha384-xe2T/vWpnA8/GyHv6E94/qAF/Ajwj9UzVI2Q5fRon0voFzu5RRIIc+3+XDsFp5zB" crossorigin="anonymous"></script>
+<script>
+Scalar.createApiReference("#app", {
+  url: "/docs/openapi.json",
+  telemetry: false,
+  withDefaultFonts: false,
+  agent: { disabled: true },
+  mcp: { disabled: true },
+});
+</script>
+</body>
+</html>`;
+
 const basicAuth =
   (password: string) => (req: Request, res: Response, next: NextFunction) => {
     const [, encoded = ""] = (req.headers.authorization ?? "").split(" ");
@@ -62,15 +85,16 @@ export function setupDocs(app: INestApplication) {
   const asyncapi = createAsyncApiDocument(openapi);
 
   const http = app.getHttpAdapter();
+  http.get("/docs", (_: Request, res: Response) =>
+    res.type("html").send(SCALAR_PAGE),
+  );
+  http.get("/docs/openapi.json", (_: Request, res: Response) =>
+    res.json(openapi),
+  );
   http.get("/docs/ws", (_: Request, res: Response) =>
     res.type("html").send(WS_PAGE),
   );
   http.get("/docs/asyncapi.json", (_: Request, res: Response) =>
     res.json(asyncapi),
   );
-  SwaggerModule.setup("docs", app, openapi, {
-    jsonDocumentUrl: "docs/openapi.json",
-    // YAML would be served at /docs-yaml, outside the password check.
-    raw: ["json"],
-  });
 }
