@@ -1,6 +1,5 @@
 import { INestApplication } from "@nestjs/common";
-import { timingSafeEqual } from "node:crypto";
-import type { NextFunction, Request, Response } from "express";
+import type { Request, Response } from "express";
 import { AccountingModule } from "@src/accounting/accounting.module";
 import { AppVersionModule } from "@src/app-version/app-version.module";
 import { DiscoveryModule } from "@src/discovery/discovery.module";
@@ -25,7 +24,7 @@ const WS_PAGE = `<!doctype html>
 <script src="${VIEWER}/browser/standalone/index.js" integrity="sha384-KEWTueg80cAURGRcT8LvlJpwoLwTyZ4vVJCHlehfXzX2pSY/eE4JqHT3Opiwkush" crossorigin="anonymous"></script>
 <script>
 AsyncApiStandalone.render(
-  { schema: { url: "/docs/asyncapi.json", requestOptions: { credentials: "same-origin" } }, config: { show: { sidebar: true } } },
+  { schema: { url: "/docs/asyncapi.json" }, config: { show: { sidebar: true } } },
   document.getElementById("asyncapi"),
 );
 </script>
@@ -56,24 +55,9 @@ Scalar.createApiReference("#app", {
 </body>
 </html>`;
 
-const basicAuth =
-  (password: string) => (req: Request, res: Response, next: NextFunction) => {
-    const [, encoded = ""] = (req.headers.authorization ?? "").split(" ");
-    const decoded = Buffer.from(encoded, "base64").toString();
-    const given = Buffer.from(decoded.slice(decoded.indexOf(":") + 1));
-    const expected = Buffer.from(password);
-    if (given.length === expected.length && timingSafeEqual(given, expected)) {
-      return next();
-    }
-    res.set("WWW-Authenticate", 'Basic realm="PotG docs"').sendStatus(401);
-  };
-
-/** /docs (REST) 와 /docs/ws (WebSocket). DOCS_PASSWORD 가 없으면 열지 않습니다. */
+/** /docs (REST) 와 /docs/ws (WebSocket). staging(APP_ENV=stg)에서만 열립니다. */
 export function setupDocs(app: INestApplication) {
-  const password = process.env.DOCS_PASSWORD;
-  if (!password) return;
-
-  app.use("/docs", basicAuth(password));
+  if (process.env.APP_ENV !== "stg") return;
 
   const openapi = createOpenApiDocument(app, [
     UserModule,
