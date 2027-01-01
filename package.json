@@ -19,7 +19,9 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/jest/bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "db:migrate": "tsx drizzle/migrate.ts",
-    "db:seed-admin": "tsx drizzle/seed-admin.ts"
+    "db:seed-admin": "tsx drizzle/seed-admin.ts",
+    "db:docs": "scripts/tbls.sh doc --rm-dist",
+    "db:docs:check": "scripts/tbls.sh diff"
   },
   "engines": {
     "npm": ">=10.0.0",
@@ -38,6 +40,7 @@
     "@nestjs/platform-ws": "^11.1.6",
     "@nestjs/schedule": "^6.0.1",
     "@nestjs/serve-static": "5.0.5",
+    "@nestjs/swagger": "^11",
     "@nestjs/terminus": "^12.1.0",
     "@nestjs/websockets": "^11.1.6",
     "@types/string-format": "^2.0.3",
@@ -78,6 +81,8 @@
     "@types/pg": "^8.11.14",
     "@types/supertest": "^6.0.2",
     "@types/ws": "^8.18.1",
+    "ajv": "^8",
+    "ajv-formats": "^3",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9.24.0",
     "eslint-config-prettier": "^10.1.2",
@@ -103,7 +108,16 @@
     "rootDir": "src",
     "testRegex": ".*\\.spec\\.ts$",
     "transform": {
-      "^.+\\.(t|j)s$": "ts-jest"
+      "^.+\\.(t|j)s$": [
+        "ts-jest",
+        {
+          "astTransformers": {
+            "before": [
+              "<rootDir>/../test/swagger-transformer.js"
+            ]
+          }
+        }
+      ]
     },
     "collectCoverageFrom": [
       "**/*.(t|j)s"

@@ -2,6 +2,7 @@ import { NestFactory } from "@nestjs/core";
 import { AppModule } from "./app.module";
 import { ValidationPipe, Logger } from "@nestjs/common";
 import { WsAdapter } from "@nestjs/platform-ws";
+import { setupDocs } from "@src/docs/setup-docs";
 import { customMessageParser } from "@src/websocket/websocket.utils";
 import { WsExceptionFilter } from "./global/filters/ws-exception.filter";
 import { AllExceptionsFilter } from "./global/filters/all-exception.filter";
@@ -32,6 +33,8 @@ async function bootstrap() {
   const wsAdapter = new WsAdapter(app);
   wsAdapter.setMessageParser(customMessageParser);
   app.useWebSocketAdapter(wsAdapter);
+
+  setupDocs(app);
 
 
   await app.listen(3000);

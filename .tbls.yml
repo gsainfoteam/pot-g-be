@@ -1,0 +1,135 @@
+# docs/schema/ 생성 설정. 생성 · 검사 방법은 README 의 "DB 스키마 문서" 참고
+# DB 이름을 고정하지 않으면 문서 제목이 접속한 DB 이름을 따라가서 환경마다 diff 가 생김
+name: potg
+docPath: docs/schema
+disableOutputSchema: true
+er:
+  format: mermaid
+  hideDef: true
+# 컬럼명 pk 가 Mermaid 의 PK 예약어와 겹쳐 파싱에 실패하므로 *pk 로 출력 (tbls 기본 템플릿에서 이 부분만 수정)
+templates:
+  mermaid:
+    schema: scripts/tbls-templates/schema.mermaid.tmpl
+    table: scripts/tbls-templates/table.mermaid.tmpl
+exclude:
+  - __drizzle_migrations
+
+desc: |
+  [tbls](https://github.com/k1LoW/tbls)로 생성한 문서입니다. 직접 고치지 말고 `.tbls.yml`이나 `drizzle/schema/`를 고친 뒤 `bun run db:docs`로 다시 생성하세요.
+
+  FK는 모두 `ON DELETE NO ACTION`입니다.
+
+  서비스 로직으로 지키는 규칙:
+
+  - 팟의 상태 변화는 `pot_event`에 순서대로 쌓고, 서버는 이 이벤트로 팟 상태를 다시 계산함
+  - 팟에서 나가거나 강퇴되면 `user_pot_room` 행을 지움
+  - 팟이 해산되면 `pot_room`과 그 팟의 `user_pot_room`이 `is_archived = true`가 되고 예약 메시지를 지움
+  - 탈퇴하면 알림 설정 · 계좌 · 약관 동의 · 리프레시 토큰은 삭제하고, 기기는 로그아웃 처리하고, `users`는 `is_deleted = true`로 남기며 이름과 이메일을 비움
+
+comments:
+  - table: users
+    tableComment: 앱 유저
+    columnComments:
+      is_deleted: 탈퇴하면 true (행은 남김)
+      idp_sub: 인포팀 IdP의 sub
+      name: 탈퇴하면 빈 문자열
+      email: 탈퇴하면 빈 문자열
+  - table: device
+    tableComment: 유저가 로그인한 기기
+    columnComments:
+      device_id: 로그인 때 앱이 보낸 기기 식별자
+      fcm_token: 푸시 토큰. 아직 등록하지 않았으면 빈 문자열
+      os: 앱이 보낸 OS
+      version: 앱이 보낸 버전
+      logged_in: true인 기기에만 푸시를 보냄
+  - table: user_alarm_setting
+    tableComment: 기기별 푸시 알림 설정
+    columnComments:
+      any_push: 코드에서 쓰지 않음 (drizzle 스키마에는 없고 DB에만 남아 있음)
+      chat_push: 채팅 알림
+      marketing_push: 마케팅 알림
+      pot_in_out_push: 팟 입장 · 퇴장 알림
+  - table: user_bank
+    tableComment: 정산받을 계좌
+    columnComments:
+      account: "'-' 없이 저장"
+  - table: user_consent
+    tableComment: 유저가 동의한 약관
+    columnComments:
+      term: 앱이 보낸 약관 식별 문자열
+  - table: refresh_token
+    tableComment: 리프레시 토큰. 만료된 행은 매달 1일 스케줄러가 삭제
+    columnComments:
+      opaque_hash: 앱에 내려주는 리프레시 토큰 (난수의 SHA-256)
+      refresh_token: 서버가 보관하는 JWT
+  - table: jwt_key_pair
+    tableComment: JWT 서명 키 (RSA). 없으면 서버가 생성
+    columnComments:
+      public_key: PEM
+      private_key: PEM
+  - table: bank
+    tableComment: 은행 · 증권사 기준 데이터 (마이그레이션으로 입력)
+    columnComments:
+      is_securities: 증권사면 true
+  - table: stops
+    tableComment: 정류장 (마이그레이션으로 입력)
+  - table: route
+    tableComment: 출발 · 도착 정류장으로 이루어진 노선. 어드민에서 추가 · 수정
+    columnComments:
+      is_deleted: true면 앱의 노선 목록에서 숨김
+      delay_check_enabled: true면 이 노선의 팟에 지연 확인 알림을 예약
+  - table: pot_room
+    tableComment: 팟
+    columnComments:
+      is_archived: 해산했으면 true
+      is_departure_confirmed: 출발 시각을 확정했으면 true. 확정한 팟은 검색에 나오지 않음
+      max_capacity: 최대 인원
+      starts_at: 출발 가능 시작 시각
+      ends_at: 출발 가능 마감 시각
+  - table: user_pot_room
+    tableComment: 팟 참여 행. 퇴장 · 강퇴하면 삭제하고, 해산하면 is_archived = true 로 남김
+    columnComments:
+      is_host: 방장이면 true
+      is_archived: 팟이 해산되면 true
+  - table: pot_event
+    tableComment: 팟에서 일어난 일 (생성, 채팅, 입장, 퇴장, 출발 확정, 정산 등). 채팅 내역도 여기에 저장
+    columnComments:
+      id: pot_event_id 시퀀스 (0~10000 순환). pot_fk, timestamp와 합쳐야 유일
+      type: 이벤트 종류. 새 값은 enum 맨 아래에만 추가
+      data: "type 별 JSON. 저장 형식은 src/pot/event/v1 의 *Schema 정의이며, API 응답(/docs 의 PotEvent_<type>)과 필드 이름이 다를 수 있음"
+  - table: fofo_chat_msg
+    tableComment: 포포(자동 안내) 메시지 종류별 문구와 발송 정책. 어드민에서 수정
+    columnComments:
+      enabled: false면 메시지를 보내지 않음 (팟 자동 해산은 그대로 진행)
+      offset_minutes: 기준 시각 대비 발송 시점(분). 음수 = 전, 양수 = 후, null = 즉시 발송. 기준 시각은 src/fofo/fofo-message-meta.ts
+      action_btns: 메시지에 붙는 버튼
+  - table: fofo_chat_reservation
+    tableComment: 예약된 포포 메시지. 취소하거나 전달 작업(fofo_chat_delivery)을 만들면 삭제. 전송 재시도는 전달 작업에서 함
+    columnComments:
+      send_after: 이 시각 이후에 발송
+      format_arguments: 문구의 {변수}에 넣을 값
+  - table: fofo_chat_delivery
+    tableComment: 예약 메시지의 전송 작업. 이벤트와 같은 트랜잭션에 저장해 실패하면 재시도하고, 모두 전송하면 삭제
+    columnComments:
+      events: 전송할 이벤트 목록
+      user_pks: 받는 유저
+      progress: 이벤트 · 유저별 전송 단계 (ack → push → done)
+      expires_at: 이 시각이 지나면 보내지 않음
+      lease_token: 처리 중인 서버의 점유 토큰
+      lease_until: 점유 만료 시각
+      next_attempt_at: 다음 시도 시각
+  - table: report
+    tableComment: 팟 안에서 한 유저 신고
+    columnComments:
+      user_fk: 신고한 유저
+      target_user_fk: 신고당한 유저
+  - table: app_version
+    tableComment: 앱의 최소 · 최신 버전
+  - table: admin_account
+    tableComment: 어드민 페이지에 로그인할 수 있는 이메일 목록. 앱 유저(users)와 관계없음
+    columnComments:
+      role: admin 또는 superadmin
+  - table: admin_chat_view_log
+    tableComment: 어드민이 팟 채팅을 열람한 기록
+    columnComments:
+      admin_email: 열람한 어드민
