@@ -30,5 +30,5 @@ sequenceDiagram
   WS-->>App: 대기하던 pot_event_receive
   WS->>WS: 대기하던 작업 실행
   WS-->>App: send_chat_res
-  Note over WS: 알려진 문제(PGB-125): 실행한 작업을 비우지 않아<br/>다음 재인증 때 채팅이 중복될 수 있다
+  Note over WS: 실행한 작업은 대기열에서 비워져<br/>다음 재인증 때 다시 실행되지 않는다
 ```

@@ -35,6 +35,7 @@ sequenceDiagram
     WebsocketService-->>Client: authorization_res OK
     WebsocketService-->>Client: 대기 중이던 pot_event_receive (10ms 간격)
     WebsocketService->>WebsocketService: 대기 중이던 send_chat / ACK 실행
+    Note over WebsocketService: 대기열을 비우고 순서대로 한 번씩 실행, 하나가 실패해도 나머지는 실행
   end
   opt 이후 메시지 수신 시 access token 만료
     WebsocketService-->>Client: request_authorization (다시 30초)
