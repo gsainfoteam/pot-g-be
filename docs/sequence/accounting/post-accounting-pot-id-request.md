@@ -50,7 +50,14 @@ sequenceDiagram
   rect rgba(120, 120, 120, 0.12)
     Note over AccountingService,PostgreSQL: transaction (DatabaseService.db.transaction)
     opt account_info.need_set
-      AccountingService->>PostgreSQL: INSERT user_bank
+      alt 저장된 계좌 있음
+        opt 계좌가 두 행 이상
+          AccountingService->>PostgreSQL: DELETE user_bank (한 행만 남김)
+        end
+        AccountingService->>PostgreSQL: UPDATE user_bank
+      else
+        AccountingService->>PostgreSQL: INSERT user_bank
+      end
     end
     AccountingService->>PostgreSQL: INSERT pot_event(accounting_request_v1)
   end
