@@ -25,6 +25,7 @@ sequenceDiagram
     PotEventAdminRepository->>PostgreSQL: SELECT pot_event
     opt 정산 요청됨 + 남은 송금 대상 0명
       AdminPotService->>PotService: archivePot(pot) — flow/pot-archive.md
+      Note over AdminPotService,PotService: 팟 행을 잠근 뒤 다시 읽고 해산에 성공한 경우만 집계
     end
   end
   AdminPotService-->>Client: 201 {archived_count, archived_pot_pks}

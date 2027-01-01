@@ -24,31 +24,32 @@ sequenceDiagram
   else 금액 음수
     AccountingService--xClient: 201 {result: CostCannotBeNegative}
   end
-  AccountingService->>PotService: getPot(potPk)
-  PotService->>PostgreSQL: SELECT pot_event
-  alt 팟 없음
-    AccountingService--xClient: 201 {result: PotNotExist}
-  else 이미 정산 요청됨
-    AccountingService--xClient: 201 {result: AlreadyRequested}
-  end
   AccountingService->>UserBankRepository: findByUserPk
   UserBankRepository->>PostgreSQL: SELECT user_bank
-  alt 계좌 없음 + use_exist_info
-    AccountingService--xClient: 201 {result: AccountInfoNotSet}
-  else 새 계좌를 사용
-    Note over AccountingService: 400 Invalid bank_pk / Invalid account format
-  else 기존 계좌 사용
-    Note over AccountingService: 은행 캐시에 없으면 500 User bank's bank entity not found
-  end
-  Note over AccountingService: accounting_request_v1 reduce (검증 포함)
-  alt 검증 실패
-    AccountingService--xClient: 201 {result: PotAlreadyClosed / UserNotInPot / BeforeDeparture}
-  else 출발 시간 미확정, 또는 requested_user 에 팟 밖 사용자
-    AccountingService--xClient: 500 An unexpected error occurred.
-  end
-  Note over AccountingService: BeforeDeparture: 출발 시간 + 10분이 안 지남
   rect rgba(120, 120, 120, 0.12)
     Note over AccountingService,PostgreSQL: transaction (DatabaseService.db.transaction)
+    AccountingService->>PotService: lockPot(potPk, tx)
+    PotService->>PostgreSQL: SELECT pot_room FOR UPDATE
+    PotService->>PostgreSQL: SELECT pot_event (잠금 뒤 최신 상태 재생)
+    alt 팟 없음
+      AccountingService--xClient: 201 {result: PotNotExist}
+    else 이미 정산 요청됨
+      AccountingService--xClient: 201 {result: AlreadyRequested}
+    end
+    alt 계좌 없음 + use_exist_info
+      AccountingService--xClient: 201 {result: AccountInfoNotSet}
+    else 새 계좌를 사용
+      Note over AccountingService: 400 Invalid bank_pk / Invalid account format
+    else 기존 계좌 사용
+      Note over AccountingService: 은행 캐시에 없으면 500 User bank's bank entity not found
+    end
+    Note over AccountingService: accounting_request_v1 reduce (검증 포함)
+    alt 검증 실패
+      AccountingService--xClient: 201 {result: PotAlreadyClosed / UserNotInPot / BeforeDeparture}
+    else 출발 시간 미확정, 또는 requested_user 에 팟 밖 사용자
+      AccountingService--xClient: 500 An unexpected error occurred.
+    end
+    Note over AccountingService: BeforeDeparture: 출발 시간 + 10분이 안 지남
     opt account_info.need_set
       alt 저장된 계좌 있음
         opt 계좌가 두 행 이상
@@ -60,12 +61,16 @@ sequenceDiagram
       end
     end
     AccountingService->>PostgreSQL: INSERT pot_event(accounting_request_v1)
+    opt total_cost = 0 또는 요청 인원 0명
+      AccountingService->>AccountingService: processConfirmAccounting(pot, req, tx)
+      AccountingService->>PostgreSQL: INSERT pot_event(accounting_confirm_v1)
+    end
   end
   Note over Controller,FofoService: ── 커밋 뒤 ──
   AccountingService-)BroadcastingService: asyncBroadcastPotEvent(accounting_request_v1)
   alt total_cost = 0 또는 요청 인원 0명
-    AccountingService->>AccountingService: processConfirmAccounting (전원 완료 처리)
-    Note over AccountingService: post-accounting-pot-id-confirm.md 의 저장 이후 흐름
+    AccountingService-)BroadcastingService: asyncBroadcastPotEvent(accounting_confirm_v1)
+    Note over AccountingService: 완료 안내 및 해산 예약 — post-accounting-pot-id-confirm.md
   else
     AccountingService-)FofoService: send popo-accounting-request-v1
   end

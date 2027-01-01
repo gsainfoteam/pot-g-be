@@ -3,12 +3,14 @@ import { Test } from "@nestjs/testing";
 import { sql } from "drizzle-orm";
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import { adminAccount } from "@drizzle-schema/admin-account";
+import { Pool } from "pg";
 import { SlackService } from "nestjs-slack";
 // esModuleInterop 이 꺼져 있어 supertest(export =)는 이 형태로만 호출됨
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 import request = require("supertest");
 import { InfoteamIdpService } from "@lib/infoteam-idp";
 import { AppModule } from "@src/app.module";
+import { PotEventRepository } from "@src/database/repository/pot-event.repository";
 import { DatabaseService } from "@src/database/database.service";
 import { BulkPushMessageDto } from "@src/fcm/dto/push-message.dto";
 import { BulkFcmResult, FcmService } from "@src/fcm/fcm.service";
@@ -84,6 +86,25 @@ export async function createE2eApp() {
   await app.listen(0);
 
   const db = app.get(DatabaseService).db;
+  const lockProbe = new Pool({
+    connectionString: process.env.DATABASE_URL,
+    max: 1,
+  });
+  const unlockedWrites: string[] = [];
+  const repository = app.get(PotEventRepository);
+  const saveEvent = repository.saveEvent.bind(repository);
+  repository.saveEvent = async (event, tx) => {
+    // 생성은 새 행을 삽입하고, 포포 채팅은 팟 상태를 바꾸지 않는 알림이다.
+    if (event.eventType !== "create_v1" && event.eventType !== "popo_chat_v1") {
+      const { rowCount } = await lockProbe.query(
+        "SELECT 1 FROM pot_room WHERE pk = $1 FOR UPDATE SKIP LOCKED",
+        [event.potRoomPk],
+      );
+      if (rowCount)
+        unlockedWrites.push(`${event.eventType} (${event.potRoomPk})`);
+    }
+    await saveEvent(event, tx);
+  };
   const http = () => request(app.getHttpServer());
 
   const call = async (
@@ -152,7 +173,11 @@ export async function createE2eApp() {
       db.execute(
         sql`TRUNCATE "users", "pot_room", "device", "admin_account", "admin_chat_view_log" CASCADE`,
       ),
-    close: () => app.close(),
+    close: async () => {
+      await app.close();
+      await lockProbe.end();
+      expect(unlockedWrites).toEqual([]);
+    },
   };
 }
 

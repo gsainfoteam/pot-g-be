@@ -25,19 +25,19 @@ sequenceDiagram
   end
   Pipe->>Controller: 요청 전달
   Controller->>PotService: confirmDepartureTime(potPk, departure_time)
-  PotService->>PotEventRepository: findByIdWithoutChat(potPk)
-  PotEventRepository->>PostgreSQL: SELECT pot_event (chat_v1 제외)
-  Note over PotService: 이벤트를 reduce 해 Pot 상태 복원
-  alt 팟 없음
-    PotService--xClient: 201 {result: PotNotExist}
-  end
-  Note over PotService: PotEventReducer.reduce(departure_confirm_v1, 검증 포함)
-  alt 검증 실패
-    PotService--xClient: 201 {result: PotAlreadyClosed / NotAHost / AfterDepartureConfirmed / BeforeNow / NotInAvailableTimeRange}
-  end
   rect rgba(120, 120, 120, 0.12)
     Note over PotService,PostgreSQL: transaction (DatabaseService.db.transaction)
     PotService->>PotRoomRepository: lockByPk (SELECT pot_room FOR UPDATE)
+    PotService->>PotEventRepository: findByIdWithoutChat(potPk, tx)
+    PotEventRepository->>PostgreSQL: SELECT pot_event (chat_v1 제외)
+    Note over PotService: 잠금 뒤 이벤트를 재생해 최신 상태를 복원하고 새 이벤트 생성
+    alt 팟 없음
+      PotService--xClient: 201 {result: PotNotExist}
+    end
+    Note over PotService: PotEventReducer.reduce(departure_confirm_v1, 검증 포함)
+    alt 검증 실패
+      PotService--xClient: 201 {result: PotAlreadyClosed / NotAHost / AfterDepartureConfirmed / BeforeNow / NotInAvailableTimeRange}
+    end
     alt 삭제·해산됨
       PotService--xClient: 201 {result: PotAlreadyClosed}
     else 이미 확정됨

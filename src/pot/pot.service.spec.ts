@@ -23,6 +23,7 @@ describe("PotService", () => {
       reservationCreated$: { next: jest.fn() },
     });
     const potRoom = mock<any>();
+    potRoom.lockByPk.mockResolvedValue({});
     const potEvent = mock<any>();
     potEvent.findByIdWithoutChat.mockResolvedValue(pot ?? new Pot());
     const userPotRoom = mock<any>();
@@ -128,9 +129,10 @@ describe("PotService", () => {
         s.saveChat({ potRoomPk: "pot-1", message: "hi" } as never, "x", "n"),
     ],
   ])("%s reports a missing pot", async (_, call) => {
-    const { service, transaction } = setup(null);
+    const { service, potEvent, broadcasting } = setup(null);
     await expect(call(service)).resolves.toEqual({ result: "PotNotExist" });
-    expect(transaction).not.toHaveBeenCalled();
+    expect(potEvent.saveEvent).not.toHaveBeenCalled();
+    expect(broadcasting.asyncBroadcastPotEvent).not.toHaveBeenCalled();
   });
 
   describe("enterPot", () => {
@@ -149,19 +151,20 @@ describe("PotService", () => {
     });
 
     it("does nothing for a member", async () => {
-      const { service, transaction } = setup();
+      const { service, potEvent, broadcasting } = setup();
       await expect(service.enterPot("pot-1", ctx("guest"))).resolves.toEqual({
         result: "OK",
       });
-      expect(transaction).not.toHaveBeenCalled();
+      expect(potEvent.saveEvent).not.toHaveBeenCalled();
+      expect(broadcasting.asyncBroadcastPotEvent).not.toHaveBeenCalled();
     });
 
     it("refuses a full pot", async () => {
-      const { service, transaction } = setup(makePot({ maxCapacity: 2 }));
+      const { service, potEvent } = setup(makePot({ maxCapacity: 2 }));
       await expect(service.enterPot("pot-1", ctx("new"))).resolves.toEqual({
         result: "PotFull",
       });
-      expect(transaction).not.toHaveBeenCalled();
+      expect(potEvent.saveEvent).not.toHaveBeenCalled();
     });
   });
 
@@ -186,36 +189,52 @@ describe("PotService", () => {
     });
 
     it("refuses a non-member", async () => {
-      const { service, transaction } = setup();
+      const { service, potEvent } = setup();
       await expect(service.leavePot("pot-1", ctx("x"))).resolves.toEqual({
         result: "UserNotInPot",
       });
-      expect(transaction).not.toHaveBeenCalled();
+      expect(potEvent.saveEvent).not.toHaveBeenCalled();
     });
   });
 
   describe("leaveUserFromAllPot", () => {
-    it("leaves every active pot, then broadcasts", async () => {
+    it("locks and leaves every active pot in pk order", async () => {
       const { service, potRoom, broadcasting, potEvent, tx } = setup();
       potRoom.getUserPotRoomList.mockResolvedValue([
-        { isArchived: false, pot: makePot() },
-        { isArchived: true, pot: makePot({ pk: "old" }) },
+        { pk: "pot-2", isArchived: false },
+        { pk: "old", isArchived: true },
+        { pk: "pot-1", isArchived: false },
       ]);
+      potEvent.findByIdWithoutChat.mockImplementation((pk: string) =>
+        makePot({ pk }),
+      );
+
       await expect(
         service.leaveUserFromAllPot("host", tx as never),
-      ).resolves.toEqual({ result: "OK" });
-      expect(savedTypes(potEvent)).toEqual(["user_leave_v1"]);
-      expect(broadcasting.asyncBroadcastPotEvent).toHaveBeenCalledTimes(1);
+      ).resolves.toEqual({
+        leaves: expect.arrayContaining([
+          expect.objectContaining({
+            pot: expect.objectContaining({ pk: "pot-1" }),
+          }),
+          expect.objectContaining({
+            pot: expect.objectContaining({ pk: "pot-2" }),
+          }),
+        ]),
+      });
+      expect(potRoom.lockByPk.mock.calls).toEqual([
+        ["pot-1", tx],
+        ["pot-2", tx],
+      ]);
+      expect(savedTypes(potEvent)).toEqual(["user_leave_v1", "user_leave_v1"]);
+      expect(broadcasting.asyncBroadcastPotEvent).not.toHaveBeenCalled();
     });
 
     it("stops at the first pot that cannot be left", async () => {
-      const { service, potRoom, broadcasting, tx } = setup();
+      const { service, potRoom, broadcasting, tx } = setup(
+        makePot({ departureTime: subHours(new Date(), 1) }),
+      );
       potRoom.getUserPotRoomList.mockResolvedValue([
-        { isArchived: false, pot: makePot() },
-        {
-          isArchived: false,
-          pot: makePot({ departureTime: subHours(new Date(), 1) }),
-        },
+        { pk: "pot-1", isArchived: false },
       ]);
       await expect(
         service.leaveUserFromAllPot("guest", tx as never),
@@ -353,7 +372,9 @@ describe("PotService", () => {
   });
 
   it("reports an already closed pot instead of archiving it again", async () => {
-    const { service, potRoom, broadcasting } = setup();
+    const { service, potRoom, broadcasting } = setup(
+      makePot({ isArchived: true }),
+    );
     await expect(
       service.archivePot(makePot({ isArchived: true })),
     ).resolves.toEqual({ result: "PotAlreadyClosed" });

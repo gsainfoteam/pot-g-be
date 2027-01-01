@@ -26,12 +26,12 @@
 | [포포 메시지 즉시 발송·예약·취소](flow/fofo-send-and-reserve.md) | 팟/정산 서비스가 부르는 FofoService 의 비동기 작업 |
 | [JWT 키 쌍](flow/jwt-key-pair.md) | DB 에서 읽고, 없으면 만들어 저장한 뒤 메모리에 캐시한다 |
 | [관리자 인증·권한 (ManagerGuard, SuperAdminGuard)](flow/manager-guards.md) | role 은 토큰이 아니라 DB 의 현재 값을 쓴다 |
-| [팟 해산](flow/pot-archive.md) | 마지막 퇴장, 탈퇴, 예약 자동 해산, 관리자 일괄 해산이 공유한다 |
+| [팟 해산](flow/pot-archive.md) | 팟 행을 잠그고 해산을 저장한 뒤 커밋 후 전달 |
 | [팟 이벤트 전달 (WS → ACK → FCM)](flow/pot-event-broadcast.md) | 모든 팟 이벤트가 공유하는 전달 흐름 |
 | [만료 refresh token 정리](flow/refresh-token-cleanup.md) | 매월 1일 0시 |
 | [서버 시작과 종료](flow/startup.md) | 초기화, 캐시 적재, 예약 타이머 복구 |
 | [WebSocket 연결과 인증 (/ws)](flow/ws-connection.md) | 연결 후 30초 안에 authorization 을 보내야 한다. 토큰이 만료되면 다시 요청한다 |
-| [WS send_chat](flow/ws-send-chat.md) | 채팅 저장 후 참여자에게 전달 |
+| [WS send_chat](flow/ws-send-chat.md) | 팟을 잠근 뒤 보낸 사람의 참여 여부 확인과 채팅 저장 |
 
 ### user — /api/v1/user
 
@@ -44,7 +44,7 @@
 | [POST /api/v1/user/logout](user/post-user-logout.md) | refresh token 삭제, 기기 로그아웃 |
 | [POST /api/v1/user/push](user/post-user-push.md) | 기기의 푸시 알림 설정 변경 |
 | [POST /api/v1/user/refresh](user/post-user-refresh.md) | opaque refresh token 으로 access token 재발급 |
-| [POST /api/v1/user/withdraw](user/post-user-withdraw.md) | 회원 탈퇴. 모든 팟에서 퇴장시키고 개인정보를 지운 뒤 WS 를 끊는다 |
+| [POST /api/v1/user/withdraw](user/post-user-withdraw.md) | 팟을 pk 순으로 잠가 퇴장과 개인정보 삭제를 처리하고 커밋 뒤 WS 연결 종료 |
 
 ### pot — /api/v1/pot
 
@@ -55,10 +55,10 @@
 | [GET /api/v1/pot/:potPk/overview](pot/get-pot-id-overview.md) | 참여 전에도 볼 수 있는 팟 요약 |
 | [GET /api/v1/pot/me](pot/get-pot-me.md) | 내가 속한 팟 목록 (진행 중 / 해산됨) |
 | [POST /api/v1/pot/create](pot/post-pot-create.md) | 팟 생성. 생성자가 방장이 되고 포포 메시지를 예약한다 |
-| [POST /api/v1/pot/:potPk/departure/confirm](pot/post-pot-id-departure-confirm.md) | 방장의 출발 시간 확정. 행 잠금으로 중복 확정을 막고 포포 예약을 갱신한다 |
-| [POST /api/v1/pot/:potPk/in](pot/post-pot-id-in.md) | 팟 참여 |
-| [POST /api/v1/pot/:potPk/kick](pot/post-pot-id-kick.md) | 방장의 강퇴 (body user_id, DTO 검증 없음) |
-| [POST /api/v1/pot/:potPk/out](pot/post-pot-id-out.md) | 팟 퇴장. 방장이면 다음 사람에게 넘기고, 마지막이면 해산 |
+| [POST /api/v1/pot/:potPk/departure/confirm](pot/post-pot-id-departure-confirm.md) | 팟을 잠근 뒤 현재 방장과 확정 여부를 확인하고 포포 예약 갱신 |
+| [POST /api/v1/pot/:potPk/in](pot/post-pot-id-in.md) | 팟을 잠근 뒤 정원과 중복 참여 확인 |
+| [POST /api/v1/pot/:potPk/kick](pot/post-pot-id-kick.md) | 팟을 잠근 뒤 방장 권한과 대상자의 참여 여부 확인 |
+| [POST /api/v1/pot/:potPk/out](pot/post-pot-id-out.md) | 퇴장, 방장 변경, 마지막 인원 퇴장 시 해산을 같은 트랜잭션에서 처리 |
 | [POST /api/v1/pot/:potPk/report](pot/post-pot-id-report.md) | 팟 참여자 신고. DB 저장 후 Slack report 채널 알림 |
 
 ### accounting — /api/v1/accounting
@@ -67,8 +67,8 @@
 | --- | --- |
 | [GET /api/v1/accounting/bank](accounting/get-accounting-bank.md) | 은행 목록 (서버 시작 때 캐시한 값) |
 | [POST /api/v1/accounting/me](accounting/post-accounting-me.md) | 내 정산 계좌 등록·변경 |
-| [POST /api/v1/accounting/pot/:potPk/confirm](accounting/post-accounting-pot-id-confirm.md) | 결제자가 송금 여부를 표시. 전원 완료면 자동 해산 예약 |
-| [POST /api/v1/accounting/pot/:potPk/request](accounting/post-accounting-pot-id-request.md) | 결제자의 정산 요청 |
+| [POST /api/v1/accounting/pot/:potPk/confirm](accounting/post-accounting-pot-id-confirm.md) | 팟을 잠근 뒤 송금 상태를 갱신하고 전원 완료면 자동 해산 예약 |
+| [POST /api/v1/accounting/pot/:potPk/request](accounting/post-accounting-pot-id-request.md) | 팟을 잠근 뒤 중복 요청 여부 확인. 0원 또는 대상자가 없으면 같은 트랜잭션에서 완료 |
 
 ### discovery — /api/v1/discovery
 

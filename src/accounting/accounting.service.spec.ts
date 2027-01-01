@@ -23,7 +23,7 @@ describe("AccountingService", () => {
   async function setup(pot: Pot | null = departedPot()) {
     const { dbService, transaction } = mockDatabase();
     const potService = mock<any>();
-    potService.getPot.mockResolvedValue(pot);
+    potService.lockPot.mockResolvedValue(pot);
     const broadcasting = mock<any>();
     const fofo = mock<any>({
       getFofoChatMsgByType: jest.fn((type: string) => type),
@@ -201,11 +201,11 @@ describe("AccountingService", () => {
       ],
       ["BeforeDeparture", {}, makePot({ departureTime: new Date() })],
     ])("returns %s without writing", async (result, overrides, pot) => {
-      const { service, transaction } = await setup(pot);
+      const { service, potEvent } = await setup(pot);
       await expect(
         service.requestAccounting("pot-1", request(overrides), ctx()),
       ).resolves.toEqual({ result });
-      expect(transaction).not.toHaveBeenCalled();
+      expect(potEvent.saveEvent).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -274,11 +274,11 @@ describe("AccountingService", () => {
       ["NotYetRequested", departedPot(), "host"],
       ["NotAccountingRequester", requested(), "guest"],
     ])("returns %s", async (result, pot, userId) => {
-      const { service, transaction } = await setup(pot);
+      const { service, potEvent } = await setup(pot);
       await expect(
         service.confirmAccounting("pot-1", req, ctx(userId)),
       ).resolves.toEqual({ result });
-      expect(transaction).not.toHaveBeenCalled();
+      expect(potEvent.saveEvent).not.toHaveBeenCalled();
     });
   });
 });

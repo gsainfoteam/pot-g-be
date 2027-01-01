@@ -171,8 +171,9 @@ export class PotRoomRepository {
   async getUserPotRoomList(
     userPk: string,
     chatEventType: PotEventStringType,
+    tx?: TxType,
   ): Promise<PotRoomEntity[]> {
-    const results = await this.dbService.db
+    const results = await (tx ?? this.dbService.db)
       .select({
         pk: potRoom.pk,
         routeFk: potRoom.routeFk,
@@ -205,7 +206,7 @@ export class PotRoomRepository {
         ),
       )
       .groupBy(potRoom.pk, potEvent.potFk, potEvent.timestamp, potEvent.id)
-      .orderBy(asc(potEvent.timestamp));
+      .orderBy(asc(potEvent.timestamp), asc(potEvent.id));
 
     // 타입 체크를 위해 따로 함수로 분리하지 않습니다. (분리할 경우 타입 명시 해줘야 해서 코드가 더러워짐)
     return results.reduce((acc, curr) => {
@@ -272,7 +273,7 @@ export class PotRoomRepository {
         ),
       )
       .groupBy(potRoom.pk, potEvent.potFk, potEvent.timestamp, potEvent.id)
-      .orderBy(asc(potEvent.timestamp));
+      .orderBy(asc(potEvent.timestamp), asc(potEvent.id));
 
     if (results.length === 0) {
       return null;
