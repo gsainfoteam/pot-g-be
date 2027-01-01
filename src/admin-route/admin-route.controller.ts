@@ -16,6 +16,7 @@ import { CreateStopRequestDto } from "@src/admin-route/dto/create-stop.dto";
 import { CreateRouteRequestDto } from "@src/admin-route/dto/create-route.dto";
 import { UpdateStopRequestDto } from "@src/admin-route/dto/update-stop.dto";
 import { UpdateRouteNameRequestDto } from "@src/admin-route/dto/update-route-name.dto";
+import { UpdateRouteDelayCheckRequestDto } from "@src/admin-route/dto/update-route-delay-check.dto";
 import { UpdateRouteDeletedRequestDto } from "@src/admin-route/dto/update-route-deleted.dto";
 
 @Controller("/api/manager/v1/route")
@@ -51,6 +52,14 @@ export class AdminRouteController {
     @Body() req: UpdateStopRequestDto,
   ): Promise<AdminStopDto> {
     return this.adminRouteService.updateStop(pk, req);
+  }
+
+  @Patch("/:pk/delay-check")
+  async updateRouteDelayCheck(
+    @Param("pk", ParseUUIDPipe) pk: string,
+    @Body() req: UpdateRouteDelayCheckRequestDto,
+  ): Promise<AdminRouteDto> {
+    return this.adminRouteService.updateRouteDelayCheck(pk, req);
   }
 
   @Patch("/:pk/deleted")

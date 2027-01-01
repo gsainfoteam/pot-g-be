@@ -18,6 +18,7 @@ CREATE TABLE "route" (
     "short_name_kor" varchar(64)              NOT NULL,
     "short_name_eng" varchar(64)              NOT NULL,
     "is_deleted"     boolean                  NOT NULL DEFAULT FALSE,
+    "delay_check_enabled" boolean             NOT NULL DEFAULT FALSE,
     "created_at"     timestamp with time zone NOT NULL DEFAULT NOW(),
     "updated_at"     timestamp with time zone NOT NULL DEFAULT NOW()
 );
@@ -35,6 +36,7 @@ export const route = pgTable(
     shortNameKor: varchar("short_name_kor", { length: 64 }).notNull(),
     shortNameEng: varchar("short_name_eng", { length: 64 }).notNull(),
     isDeleted: boolean("is_deleted").notNull().default(false),
+    delayCheckEnabled: boolean("delay_check_enabled").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

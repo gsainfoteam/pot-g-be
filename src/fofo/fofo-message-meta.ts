@@ -72,7 +72,7 @@ export const FOFO_MESSAGE_META: Record<FofoChatStringType, FofoMessageMeta> = {
   "fofo-delay-check-request-v1": {
     title: "지연 확인 요청",
     description:
-      "출발 시간이 확정되면 예약됩니다. 지연 확인 대상 노선의 팟에만 적용됩니다.",
+      "노선/정류장 관리에서 지연 확인 알림을 켠 노선만 출발 시간 확정 시 예약합니다. 발송 전에 노선 설정을 끄면 보내지 않습니다.",
     timingAnchor: "departure_time",
     variables: [
       { name: "stationName", description: "출발 정류장 이름" },

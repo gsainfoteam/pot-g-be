@@ -1,7 +1,6 @@
-import { ConfigService } from "@nestjs/config";
 import { FofoChatMsgRepository } from "@src/database/repository/fofo-chat-msg.repository";
 import { FofoChatReservationRepository } from "@src/database/repository/fofo-chat-reservation.repository";
-import { RouteService } from "@src/discovery/route.service";
+import { RouteRepository } from "@src/database/repository/route.repository";
 import { TxType } from "@src/global/types/tx.types";
 import { Pot } from "@src/pot/model/pot";
 import { DelayCheckService } from "./delay-check.service";
@@ -12,15 +11,14 @@ describe("DelayCheckService reservation", () => {
   const find = jest.fn();
   const insert = jest.fn();
   const deleteByPotFkAndType = jest.fn();
-  const getRouteById = jest.fn();
+  const findByPk = jest.fn();
   const service = new DelayCheckService(
-    new ConfigService({ DELAY_CHECK_ROUTE_IDS: "songjeong, usquare" }),
     { findByType: find } as unknown as FofoChatMsgRepository,
     {
       insert,
       deleteByPotFkAndType,
     } as unknown as FofoChatReservationRepository,
-    { getRouteById } as unknown as RouteService,
+    { findByPk } as unknown as RouteRepository,
   );
 
   beforeEach(() => {
@@ -37,7 +35,10 @@ describe("DelayCheckService reservation", () => {
   ])(
     "reserves the %s notice at the configured offset",
     async (routePk, stationName, minutesBeforeDeparture, sendTime) => {
-      getRouteById.mockReturnValue({ fromStop: { nameKor: stationName } });
+      findByPk.mockResolvedValue({
+        delayCheckEnabled: true,
+        fromStop: { nameKor: stationName },
+      });
       find.mockResolvedValue({
         enabled: true,
         offsetMinutes: -minutesBeforeDeparture,
@@ -50,6 +51,7 @@ describe("DelayCheckService reservation", () => {
         tx,
       );
 
+      expect(findByPk).toHaveBeenCalledWith(routePk, tx);
       expect(deleteByPotFkAndType).toHaveBeenCalledWith(
         "pot",
         "fofo-delay-check-request-v1",
@@ -71,7 +73,10 @@ describe("DelayCheckService reservation", () => {
   );
 
   it("makes a late reservation ready immediately", async () => {
-    getRouteById.mockReturnValue({ fromStop: { nameKor: "광주송정역" } });
+    findByPk.mockResolvedValue({
+      delayCheckEnabled: true,
+      fromStop: { nameKor: "광주송정역" },
+    });
     await service.reserveIfEligible(
       { pk: "pot", routePk: "songjeong" } as Pot,
       new Date("2026-11-20T15:05:00+09:00"),
@@ -84,18 +89,24 @@ describe("DelayCheckService reservation", () => {
   });
 
   it.each([
-    ["other", true],
-    ["songjeong", false],
+    [true, false],
+    [false, true],
+    [false, false],
   ])(
-    "skips route %s with enabled=%s when ineligible",
-    async (routePk, enabled) => {
-      getRouteById.mockReturnValue({ fromStop: { nameKor: "광주송정역" } });
+    "skips when route enabled=%s and message enabled=%s",
+    async (delayCheckEnabled, enabled) => {
+      findByPk.mockResolvedValue({
+        delayCheckEnabled,
+        fromStop: { nameKor: "광주송정역" },
+      });
       find.mockResolvedValue({ enabled, offsetMinutes: -10 });
       await service.reserveIfEligible(
-        { pk: "pot", routePk } as Pot,
+        { pk: "pot", routePk: "songjeong" } as Pot,
         new Date("2026-11-20T15:30:00+09:00"),
         tx,
       );
+      expect(find).toHaveBeenCalledTimes(delayCheckEnabled ? 1 : 0);
+      expect(deleteByPotFkAndType).not.toHaveBeenCalled();
       expect(insert).not.toHaveBeenCalled();
     },
   );
