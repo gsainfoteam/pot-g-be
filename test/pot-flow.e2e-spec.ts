@@ -245,17 +245,14 @@ describe("pot flow: create, join, leave, confirm departure, accounting", () => {
     expect(res.result).toBe("NotYetPaymentCompleted");
   });
 
-  // 알려진 버그를 지금 동작 그대로 고정. 고치면 실패하므로 그때 기대값을 바꿈
-  it("known bug: fails with 500 when saving over a stored account", async () => {
+  it("overwrites the stored account when a request saves a new one", async () => {
     await ctx.post("/api/v1/accounting/me", d, {
       bank_pk: bankPk,
       account: "33333333",
     });
     const potPk = await departedPot(d, b);
     const body = request([b], "44444444");
-    ctx.slack.sendText.mockClear();
 
-    // 올바른 동작: 201 이고 저장된 계좌가 44444444 로 바뀜
     await ctx
       .http()
       .post(`/api/v1/accounting/pot/${potPk}/request`)
@@ -264,15 +261,12 @@ describe("pot flow: create, join, leave, confirm departure, accounting", () => {
         ...body,
         account_info: { ...body.account_info, need_set: true },
       })
-      .expect(500);
+      .expect(201);
 
-    expect(JSON.stringify(ctx.slack.sendText.mock.calls)).toContain(
-      "user_bank",
-    );
     const rows = await ctx.db
       .select()
       .from(userBank)
       .where(eq(userBank.userFk, d.id));
-    expect(rows.map((r) => r.account)).toEqual(["33333333"]);
+    expect(rows.map((r) => r.account)).toEqual(["44444444"]);
   });
 });

@@ -15,7 +15,7 @@ export class AccountInfo {
    */
   account?: string;
   /**
-   * 이 계좌를 내 정산 계좌로 저장
+   * 이 계좌를 내 정산 계좌로 저장. 저장된 계좌가 있으면 바꿈
    * @example true
    */
   need_set?: boolean;
