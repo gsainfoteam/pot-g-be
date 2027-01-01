@@ -1,6 +1,6 @@
 import { Pot } from "../../model/pot";
 import type { PotEvent } from "../pot-event";
-import { PotEventStringType } from "../../../../drizzle/schema/pot-event";
+import { PotEventStringType } from "@drizzle-schema/pot-event";
 import {
   AssertIfDepartureTimeBeforeNow,
   AssertIfDepartureTimeNotSet,
@@ -17,10 +17,10 @@ export type PotDepartureConfirmEventV1Schema = {
   departureTime: Date;
 };
 
-export class PotDepartureConfirmEventV1
-  implements
-    PotEvent<PotDepartureConfirmEventV1Schema, PotEventDepartureConfirmV1Dto>
-{
+export class PotDepartureConfirmEventV1 implements PotEvent<
+  PotDepartureConfirmEventV1Schema,
+  PotEventDepartureConfirmV1Dto
+> {
   private constructor(
     potPk: string,
     timestamp: Date,

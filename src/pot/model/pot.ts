@@ -6,12 +6,15 @@ export type ChatMessage = {
   timestamp: Date; // 메시지 전송 시간
 };
 
-export type PotStatus =
-  | "BEFORE_CONFIRMED" // 출발 확정 전
-  | "CONFIRMED" // 출발 확정 후
-  | "WAIT_ACCOUNTING" // 정산 대기 중
-  | "ACCOUNTING_DONE" // 정산 완료;
-  | "ARCHIVED"; // 방이 아카이브된 상태
+export const POT_STATUSES = [
+  "BEFORE_CONFIRMED", // 출발 확정 전
+  "CONFIRMED", // 출발 확정 후
+  "WAIT_ACCOUNTING", // 정산 대기 중
+  "ACCOUNTING_DONE", // 정산 완료
+  "ARCHIVED", // 방이 아카이브된 상태
+] as const;
+
+export type PotStatus = (typeof POT_STATUSES)[number];
 
 export class Pot {
   constructor() {

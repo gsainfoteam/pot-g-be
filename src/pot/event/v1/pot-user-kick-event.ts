@@ -1,6 +1,6 @@
 import { Pot } from "../../model/pot";
 import type { PotEvent } from "../pot-event";
-import { PotEventStringType } from "../../../../drizzle/schema/pot-event";
+import { PotEventStringType } from "@drizzle-schema/pot-event";
 import {
   AssertIfDepartureTimeNotSet,
   AssertIfHost,
@@ -17,9 +17,10 @@ export type PotUserKickEventV1Schema = {
   kickedUserPk: string; // 강퇴할 유저의 ID
 };
 
-export class PotUserKickEventV1
-  implements PotEvent<PotUserKickEventV1Schema, PotEventUserKickV1Dto>
-{
+export class PotUserKickEventV1 implements PotEvent<
+  PotUserKickEventV1Schema,
+  PotEventUserKickV1Dto
+> {
   private constructor(
     potPk: string,
     timestamp: Date,

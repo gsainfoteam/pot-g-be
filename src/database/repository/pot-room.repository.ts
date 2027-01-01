@@ -2,26 +2,31 @@ import { Injectable } from "@nestjs/common";
 import { DatabaseService } from "@src/database/database.service";
 import { PotRoomEntity } from "@src/database/entity/pot-room.entity";
 import { TxType } from "@src/global/types/tx.types";
-import { potRoom } from "../../../drizzle/schema/pot-room";
+import { potRoom } from "@drizzle-schema/pot-room";
 import { and, asc, eq, gte, lte, not, sql } from "drizzle-orm";
-import { userPotRoom } from "../../../drizzle/schema/user-pot-room";
-import { users } from "../../../drizzle/schema/users";
-import {
-  potEvent,
-  PotEventStringType,
-} from "../../../drizzle/schema/pot-event";
+import { userPotRoom } from "@drizzle-schema/user-pot-room";
+import { users } from "@drizzle-schema/users";
+import { potEvent, PotEventStringType } from "@drizzle-schema/pot-event";
 import { Pot } from "@src/pot/model/pot";
 import { PotEventReducer } from "@src/pot/event/pot-event-reducer";
 import { PotEventFactory } from "@src/pot/event/pot-event";
 import { PotgDBError } from "@src/global/exceptions/potg-db.error";
-import { LoggerService } from "@src/global/logger/logger.service";
 
 @Injectable()
 export class PotRoomRepository {
-  constructor(
-    private readonly dbService: DatabaseService,
-    private readonly loggerService: LoggerService,
-  ) {}
+  constructor(private readonly dbService: DatabaseService) {}
+
+  /*
+  SELECT * FROM pot_room WHERE pk = $1 FOR UPDATE;
+   */
+  async lockByPk(pk: string, tx: TxType): Promise<PotRoomEntity | null> {
+    const [row] = await tx
+      .select()
+      .from(potRoom)
+      .where(eq(potRoom.pk, pk))
+      .for("update");
+    return row ? this.resultToPotRoomEntity(row) : null;
+  }
 
   async insert(
     potRoomEntity: PotRoomEntity,
@@ -72,7 +77,6 @@ export class PotRoomRepository {
     starts_at?: Date,
     ends_at?: Date,
   ): Promise<PotRoomEntity[]> {
-    const startTime = Date.now();
     const results = await this.dbService.db
       .select({
         pk: potRoom.pk,
@@ -95,8 +99,6 @@ export class PotRoomRepository {
       .offset(offset * limit)
       .limit(limit)
       .orderBy(asc(potRoom.startsAt));
-
-    this.loggerService.queryTimeLog("searchPotList", startTime);
     return results.map((result) => this.resultToPotRoomEntity(result));
   }
 
@@ -169,9 +171,9 @@ export class PotRoomRepository {
   async getUserPotRoomList(
     userPk: string,
     chatEventType: PotEventStringType,
+    tx?: TxType,
   ): Promise<PotRoomEntity[]> {
-    const startTime = Date.now();
-    const results = await this.dbService.db
+    const results = await (tx ?? this.dbService.db)
       .select({
         pk: potRoom.pk,
         routeFk: potRoom.routeFk,
@@ -204,9 +206,7 @@ export class PotRoomRepository {
         ),
       )
       .groupBy(potRoom.pk, potEvent.potFk, potEvent.timestamp, potEvent.id)
-      .orderBy(asc(potEvent.timestamp));
-
-    this.loggerService.queryTimeLog("getUserPotRoomList", startTime);
+      .orderBy(asc(potEvent.timestamp), asc(potEvent.id));
 
     // 타입 체크를 위해 따로 함수로 분리하지 않습니다. (분리할 경우 타입 명시 해줘야 해서 코드가 더러워짐)
     return results.reduce((acc, curr) => {
@@ -273,7 +273,7 @@ export class PotRoomRepository {
         ),
       )
       .groupBy(potRoom.pk, potEvent.potFk, potEvent.timestamp, potEvent.id)
-      .orderBy(asc(potEvent.timestamp));
+      .orderBy(asc(potEvent.timestamp), asc(potEvent.id));
 
     if (results.length === 0) {
       return null;

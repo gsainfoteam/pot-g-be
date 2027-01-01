@@ -1,8 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import { DatabaseService } from "@src/database/database.service";
-import { userBank } from "../../../drizzle/schema/user-bank";
+import { userBank } from "@drizzle-schema/user-bank";
 import { UserBankEntity } from "@src/database/entity/user-bank.entity";
-import { eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { TxType } from "@src/global/types/tx.types";
 import { PotgDBError } from "@src/global/exceptions/potg-db.error";
 
@@ -53,6 +53,23 @@ export class UserBankRepository {
   }
 
   async update(userBankEntity: UserBankEntity, tx: TxType) {
+    // Extra rows left by PGB-126 would collide on (user_fk, bank_fk) below.
+    const [, ...extra] = await tx
+      .select({ bankFk: userBank.bankFk })
+      .from(userBank)
+      .where(eq(userBank.userFk, userBankEntity.userFk));
+    if (extra.length > 0) {
+      await tx.delete(userBank).where(
+        and(
+          eq(userBank.userFk, userBankEntity.userFk),
+          inArray(
+            userBank.bankFk,
+            extra.map((row) => row.bankFk),
+          ),
+        ),
+      );
+    }
+
     await tx
       .update(userBank)
       .set({

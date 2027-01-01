@@ -24,10 +24,12 @@ import { BroadcastingService } from "@src/broadcasting/broadcasting.service";
 import { PotEventRepository } from "@src/database/repository/pot-event.repository";
 import { PotAccountingConfirmEventV1 } from "@src/pot/event/v1/pot-accounting-confirm-event";
 import { Pot } from "@src/pot/model/pot";
-import { addMinutes, getUnixTime } from "date-fns";
-import { PopoService } from "@src/popo/popo.service";
+import { getUnixTime } from "date-fns";
+import { FofoService } from "@src/fofo/fofo.service";
 import { ConfirmAccountingRequestDto } from "@src/accounting/dto/confirm-accounting.dto";
+import { Trace } from "@gsainfoteam/nest-observability";
 
+@Trace()
 @Injectable()
 export class AccountingService implements OnModuleInit {
   private readonly ACCOUNT_REGEX = new RegExp(/^(\d{5,20})$/);
@@ -37,7 +39,7 @@ export class AccountingService implements OnModuleInit {
     private readonly dbService: DatabaseService,
     private readonly potService: PotService,
     private readonly broadcastingService: BroadcastingService,
-    private readonly popoService: PopoService,
+    private readonly fofoService: FofoService,
     private readonly bankRepository: BankRepository,
     private readonly userBankRepository: UserBankRepository,
     private readonly potEventRepository: PotEventRepository,
@@ -120,90 +122,112 @@ export class AccountingService implements OnModuleInit {
       return BaseResultDto.CostCannotBeNegative;
     }
 
-    const pot = await this.potService.getPot(potPk);
-    if (!pot) {
-      return BaseResultDto.PotNotExist;
-    }
-
-    // 이미 정산 요청이 들어온 상태인지 확인
-    if (pot.accountingRequestUserId) {
-      return BaseResultDto.AlreadyRequested;
-    }
-
     // 사용자 정산 계좌 설정 여부 확인
-    let userBank: UserBankEntity = await this.userBankRepository.findByUserPk(
-      userCtx.userId,
-    );
-    if (!userBank && req.account_info.use_exist_info) {
-      return BaseResultDto.AccountInfoNotSet;
-    }
-
-    // 계좌 정보가 없거나, 기존 정보를 사용하지 않는 경우, 요청으로 들어온 계좌 정보 유효성 검사
-    if (!userBank || !req.account_info.use_exist_info) {
-      // Check if req.bank_pk is valid
-      const requestedBank: BankEntity = this.cachedBanks.find(
-        (b) => b.pk === req.account_info.bank_pk,
-      );
-      if (!requestedBank) {
-        throw new BadRequestException("Invalid bank_pk");
+    const savedBank: UserBankEntity | null =
+      await this.userBankRepository.findByUserPk(userCtx.userId);
+    const change = await this.dbService.db.transaction(async (tx: TxType) => {
+      const pot = await this.potService.lockPot(potPk, tx);
+      if (!pot) {
+        return BaseResultDto.PotNotExist;
       }
 
-      // Check if req.account_info.account is valid
-      if (!this.ACCOUNT_REGEX.test(req.account_info.account)) {
-        throw new BadRequestException("Invalid account format");
+      // 이미 정산 요청이 들어온 상태인지 확인
+      if (pot.accountingRequestUserId) {
+        return BaseResultDto.AlreadyRequested;
       }
 
-      userBank = {
-        userFk: userCtx.userId,
-        bankFk: requestedBank.pk,
-        bankEntity: requestedBank,
-        account: req.account_info.account,
-      };
-    } else {
-      const bankEntity: BankEntity = this.cachedBanks.find(
-        (b) => b.pk === userBank.bankFk,
-      );
-      if (!bankEntity) {
-        throw new InternalServerErrorException(
-          "User bank's bank entity not found",
+      let userBank: UserBankEntity = savedBank;
+      if (!userBank && req.account_info.use_exist_info) {
+        return BaseResultDto.AccountInfoNotSet;
+      }
+
+      // 계좌 정보가 없거나, 기존 정보를 사용하지 않는 경우, 요청으로 들어온 계좌 정보 유효성 검사
+      if (!userBank || !req.account_info.use_exist_info) {
+        // Check if req.bank_pk is valid
+        const requestedBank: BankEntity = this.cachedBanks.find(
+          (b) => b.pk === req.account_info.bank_pk,
         );
+        if (!requestedBank) {
+          throw new BadRequestException("Invalid bank_pk");
+        }
+
+        // Check if req.account_info.account is valid
+        if (!this.ACCOUNT_REGEX.test(req.account_info.account)) {
+          throw new BadRequestException("Invalid account format");
+        }
+
+        userBank = {
+          userFk: userCtx.userId,
+          bankFk: requestedBank.pk,
+          bankEntity: requestedBank,
+          account: req.account_info.account,
+        };
+      } else {
+        const bankEntity: BankEntity = this.cachedBanks.find(
+          (b) => b.pk === userBank.bankFk,
+        );
+        if (!bankEntity) {
+          throw new InternalServerErrorException(
+            "User bank's bank entity not found",
+          );
+        }
+        userBank.bankEntity = bankEntity;
       }
-      userBank.bankEntity = bankEntity;
-    }
 
-    const now = new Date();
+      const now = new Date();
 
-    const potAccountingRequestEvent: PotAccountingRequestEventV1 =
-      PotAccountingRequestEventV1.generatePotAccountingRequestEvent(
-        potPk,
-        now,
-        {
-          userPk: userCtx.userId,
-          potRoomPk: potPk,
-          total_cost: req.total_cost,
-          cost_per_user: req.cost_per_user,
-          senderUserId: req.requested_user,
-          bankPk: userBank.bankFk,
-          bankName: userBank.bankEntity.bankShortName,
-          bankAccount: userBank.account,
-        },
-      );
+      const potAccountingRequestEvent: PotAccountingRequestEventV1 =
+        PotAccountingRequestEventV1.generatePotAccountingRequestEvent(
+          potPk,
+          now,
+          {
+            userPk: userCtx.userId,
+            potRoomPk: potPk,
+            total_cost: req.total_cost,
+            cost_per_user: req.cost_per_user,
+            senderUserId: req.requested_user,
+            bankPk: userBank.bankFk,
+            bankName: userBank.bankEntity.bankShortName,
+            bankAccount: userBank.account,
+          },
+        );
 
-    try {
-      PotEventReducer.reduce(pot, potAccountingRequestEvent, true);
-    } catch (error) {
-      if (error instanceof PotEventError) {
-        return error.baseResultDto;
+      try {
+        PotEventReducer.reduce(pot, potAccountingRequestEvent, true);
+      } catch (error) {
+        if (error instanceof PotEventError) {
+          return error.baseResultDto;
+        }
+        throw error;
       }
-      throw error;
-    }
 
-    await this.dbService.db.transaction(async (tx: TxType) => {
       if (req.account_info.need_set) {
-        await this.userBankRepository.insert(userBank, tx);
+        if (savedBank) {
+          await this.userBankRepository.update(userBank, tx);
+        } else {
+          await this.userBankRepository.insert(userBank, tx);
+        }
       }
       await this.potEventRepository.saveEvent(potAccountingRequestEvent, tx);
+
+      // 0원이거나 대상자가 없으면 요청과 확인을 같은 트랜잭션에서 저장한다.
+      const autoConfirmation =
+        req.total_cost === 0 || req.requested_user.length === 0
+          ? await this.processConfirmAccounting(
+              pot,
+              {
+                accounting_results: req.requested_user.map((userPk) => ({
+                  user_pk: userPk,
+                  accounting_done: true,
+                })),
+              },
+              tx,
+            )
+          : null;
+      return { pot, potAccountingRequestEvent, autoConfirmation };
     });
+    if ("result" in change) return change;
+    const { pot, potAccountingRequestEvent, autoConfirmation } = change;
 
     this.broadcastingService.asyncBroadcastPotEvent(
       {
@@ -216,22 +240,14 @@ export class AccountingService implements OnModuleInit {
       pot.joinedUserPks,
     );
 
-    // total cost 가 0원인 경우 바로 정산 확정 처리
-    if (req.total_cost === 0) {
-      await this.processConfirmAccounting(pot, {
-        accounting_results: req.requested_user.map((userPk) => {
-          return {
-            user_pk: userPk,
-            accounting_done: true,
-          };
-        }),
-      });
+    if (autoConfirmation) {
+      this.broadcastAccountingConfirmation(pot, autoConfirmation);
     } else {
       // 아닌 경우 포포 정산 안내 메세지 즉시 발송
-      const popoChatMsg = this.popoService.getPopoChatMsgByType(
+      const fofoChatMsg = this.fofoService.getFofoChatMsgByType(
         "popo-accounting-request-v1",
       );
-      this.popoService.asyncSendPopoChatMsgToPotRoom(popoChatMsg, null, pot, {
+      this.fofoService.asyncSendFofoChatMsgToPotRoom(fofoChatMsg, null, pot, {
         totalNum: pot.accountingRequestedUserPks.length,
         totalCost: req.total_cost,
         costPerUser: req.cost_per_user,
@@ -239,7 +255,7 @@ export class AccountingService implements OnModuleInit {
     }
 
     // 기존에 예약된 포포 정산 안내 메세지가 있다면 삭제
-    this.popoService.asyncDeletePopoChatReservation(
+    this.fofoService.asyncDeleteFofoChatReservation(
       "popo-accounting-reminder-v1",
       pot.pk,
     );
@@ -252,29 +268,40 @@ export class AccountingService implements OnModuleInit {
     req: ConfirmAccountingRequestDto,
     userCtx: UserContext,
   ): Promise<BaseResultDto> {
-    const pot = await this.potService.getPot(potPk);
-    if (!pot) {
-      return BaseResultDto.PotNotExist;
-    }
+    try {
+      const change = await this.dbService.db.transaction(async (tx: TxType) => {
+        const pot = await this.potService.lockPot(potPk, tx);
+        if (!pot) {
+          return BaseResultDto.PotNotExist;
+        }
 
-    // 정산 요청자인지 확인
-    // 정산 요청이 들어온 상태인지 확인
-    if (!pot.accountingRequestUserId) {
-      return BaseResultDto.NotYetRequested;
-    }
+        // 정산 요청이 들어온 상태인지 확인
+        if (!pot.accountingRequestUserId) {
+          return BaseResultDto.NotYetRequested;
+        }
 
-    // 정산 요청자인지 확인
-    if (pot.accountingRequestUserId !== userCtx.userId) {
-      return BaseResultDto.NotAccountingRequester;
-    }
+        // 정산 요청자인지 확인
+        if (pot.accountingRequestUserId !== userCtx.userId) {
+          return BaseResultDto.NotAccountingRequester;
+        }
 
-    return this.processConfirmAccounting(pot, req);
+        const event = await this.processConfirmAccounting(pot, req, tx);
+        return { pot, event };
+      });
+      if ("result" in change) return change;
+      this.broadcastAccountingConfirmation(change.pot, change.event);
+      return BaseResultDto.OK;
+    } catch (error) {
+      if (error instanceof PotEventError) return error.baseResultDto;
+      throw error;
+    }
   }
 
   private async processConfirmAccounting(
     pot: Pot,
     req: ConfirmAccountingRequestDto,
-  ): Promise<BaseResultDto> {
+    tx: TxType,
+  ): Promise<PotAccountingConfirmEventV1> {
     const now = new Date();
 
     const potAccountingConfirmEvent: PotAccountingConfirmEventV1 =
@@ -292,55 +319,49 @@ export class AccountingService implements OnModuleInit {
         },
       );
 
-    try {
-      PotEventReducer.reduce(pot, potAccountingConfirmEvent, true);
-    } catch (error) {
-      if (error instanceof PotEventError) {
-        return error.baseResultDto;
-      }
-      throw error;
-    }
+    PotEventReducer.reduce(pot, potAccountingConfirmEvent, true);
+    await this.potEventRepository.saveEvent(potAccountingConfirmEvent, tx);
+    return potAccountingConfirmEvent;
+  }
 
-    await this.dbService.db.transaction(async (tx: TxType) => {
-      await this.potEventRepository.saveEvent(potAccountingConfirmEvent, tx);
-    });
-
+  private broadcastAccountingConfirmation(
+    pot: Pot,
+    event: PotAccountingConfirmEventV1,
+  ) {
     this.broadcastingService.asyncBroadcastPotEvent(
       {
         pot_pk: pot.pk,
-        timestamp: getUnixTime(potAccountingConfirmEvent.timestamp),
-        id: potAccountingConfirmEvent.id,
-        event_type: potAccountingConfirmEvent.eventType,
-        data: potAccountingConfirmEvent.toDto(),
+        timestamp: getUnixTime(event.timestamp),
+        id: event.id,
+        event_type: event.eventType,
+        data: event.toDto(),
       },
       pot.joinedUserPks,
     );
 
     // 정산 처리가 모두 완료된 경우 포포 메세지 전송
     if (pot.accountingRequestedUserPks.length === 0) {
-      const popoAutoArchiveAccountingFinMsg =
-        this.popoService.getPopoChatMsgByType(
+      const fofoAutoArchiveAccountingFinMsg =
+        this.fofoService.getFofoChatMsgByType(
           "popo-auto-archive-accounting-fin-v1",
         );
-      this.popoService.asyncSendPopoChatMsgToPotRoom(
-        popoAutoArchiveAccountingFinMsg,
+      this.fofoService.asyncSendFofoChatMsgToPotRoom(
+        fofoAutoArchiveAccountingFinMsg,
         null,
         pot,
       );
 
-      // 10분 후 팟 자동 해산 예약
-      const popoAutoArchiveMsg = this.popoService.getPopoChatMsgByType(
+      // 정산 완료 시각 기준 정책 오프셋 시점에 팟 자동 해산 예약
+      const fofoAutoArchiveMsg = this.fofoService.getFofoChatMsgByType(
         "popo-auto-archive-v1",
       );
-      this.popoService.asyncReservePopoChatMsg(
-        popoAutoArchiveMsg,
-        addMinutes(now, 10),
+      this.fofoService.asyncReserveFofoChatMsgFromAnchor(
+        fofoAutoArchiveMsg,
+        event.timestamp,
         null,
         pot,
       );
     }
-
-    return BaseResultDto.OK;
   }
 
   private async updateUserBank(

@@ -30,10 +30,15 @@ import { LogoutRequestDto } from "@src/user/dto/logout.dto";
 import { RefreshTokenRepository } from "@src/database/repository/refresh-token.repository";
 import { UserBankRepository } from "@src/database/repository/user-bank.repository";
 import { BroadcastingService } from "@src/broadcasting/broadcasting.service";
-import { PotService } from "@src/pot/pot.service";
+import { PotLeave, PotService } from "@src/pot/pot.service";
+import { Trace } from "@gsainfoteam/nest-observability";
+import { StagingLogger } from "@src/global/logger/staging.logger";
 
+@Trace()
 @Injectable()
 export class UserService {
+  private readonly logger = new StagingLogger(UserService.name);
+
   constructor(
     private readonly dbService: DatabaseService,
     private readonly idpService: InfoteamIdpService,
@@ -134,9 +139,18 @@ export class UserService {
 
     device.loggedIn = true;
 
-    await this.dbService.db.transaction(async (tx: TxType) => {
-      await this.deviceRepository.update(device, tx);
-    });
+    const updated = await this.dbService.db.transaction((tx: TxType) =>
+      this.deviceRepository.update(device, tx),
+    );
+    let result = "registered";
+    if (!updated) {
+      result = "device_not_updated";
+    } else if (!device.fcmToken) {
+      result = "missing_fcm_token";
+    }
+    this.logger.debug(
+      `[device] user=${userCtx.userId} device_pk=${userCtx.devicePk} device_id=${device.deviceId} result=${result} has_input_token=${Boolean(fcmToken)}`,
+    );
 
     return BaseResultDto.OK;
   }
@@ -220,17 +234,18 @@ export class UserService {
 
   async withdraw(userCtx: UserContext): Promise<BaseResultDto> {
     let err: BaseResultDto | null = null;
+    let leaves: PotLeave[];
 
     try {
       // 쿼리의 개수가 꽤 많기 때문에 트랜잭션으로 묶고 하나하나 처리합니다.
-      await this.dbService.db.transaction(async (tx: TxType) => {
+      leaves = await this.dbService.db.transaction(async (tx: TxType) => {
         // 사용자의 모든 액티브 팟으로부터 사용자 퇴장
-        const res = await this.potService.leaveUserFromAllPot(
+        const change = await this.potService.leaveUserFromAllPot(
           userCtx.userId,
           tx,
         );
-        if (res !== BaseResultDto.OK) {
-          err = res;
+        if ("result" in change) {
+          err = change;
           throw new InternalServerErrorException("Failed to leave pots");
         }
 
@@ -249,6 +264,7 @@ export class UserService {
         await this.deviceRepository.logoutAllWithUserFk(userCtx.userId, tx);
         // user 테이블에서 논리 삭제
         await this.userRepository.withdraw(userCtx.userId, tx);
+        return change.leaves;
       });
     } catch {
       if (err) {
@@ -257,6 +273,8 @@ export class UserService {
         return BaseResultDto.UNKNOWN;
       }
     }
+
+    for (const leave of leaves) this.potService.broadcastLeave(leave);
 
     try {
       // 사용자의 ws 연결 모두 해제
@@ -322,13 +340,16 @@ export class UserService {
 
     device.loggedIn = false;
 
-    await this.dbService.db.transaction(async (tx: TxType) => {
+    const updated = await this.dbService.db.transaction(async (tx: TxType) => {
       await this.refreshTokenRepository.deleteByOpaqueHash(
         req.refresh_token,
         tx,
       );
-      await this.deviceRepository.update(device, tx);
+      return this.deviceRepository.update(device, tx);
     });
+    this.logger.debug(
+      `[logout] user=${userCtx.userId} device_pk=${userCtx.devicePk} updated=${updated}`,
+    );
 
     return BaseResultDto.OK;
   }

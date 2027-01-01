@@ -1,4 +1,4 @@
-import { PotEventStringType } from "../../../../drizzle/schema/pot-event";
+import { PotEventStringType } from "@drizzle-schema/pot-event";
 import { PotEvent } from "@src/pot/event/pot-event";
 import { Pot } from "@src/pot/model/pot";
 import {
@@ -20,9 +20,10 @@ export type PotCreateEventV1Schema = {
   updateAt: Date;
 };
 
-export class PotCreateEventV1
-  implements PotEvent<PotCreateEventV1Schema, PotEventCreateV1Dto>
-{
+export class PotCreateEventV1 implements PotEvent<
+  PotCreateEventV1Schema,
+  PotEventCreateV1Dto
+> {
   private constructor(
     potRoomPk: string,
     timestamp: Date,

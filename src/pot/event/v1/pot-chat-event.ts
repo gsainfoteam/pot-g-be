@@ -1,6 +1,6 @@
 import { Pot } from "../../model/pot";
 import type { PotEvent } from "../pot-event";
-import { PotEventStringType } from "../../../../drizzle/schema/pot-event";
+import { PotEventStringType } from "@drizzle-schema/pot-event";
 import {
   AssertIfUserInPot,
   AssertIfValidPot,
@@ -15,9 +15,10 @@ export type PotChatEventV1Schema = {
   timestamp: Date; // 메시지 전송 시간
 };
 
-export class PotChatEventV1
-  implements PotEvent<PotChatEventV1Schema, PotEventChatV1Dto>
-{
+export class PotChatEventV1 implements PotEvent<
+  PotChatEventV1Schema,
+  PotEventChatV1Dto
+> {
   private constructor(
     potPk: string,
     timestamp: Date,

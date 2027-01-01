@@ -1,4 +1,8 @@
 export class BaseResultDto {
+  /**
+   * `OK` 또는 실패 사유
+   * @example OK
+   */
   result: string;
 
   static OK: BaseResultDto = {

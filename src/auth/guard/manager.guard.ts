@@ -3,6 +3,7 @@ import { AuthGuard } from "@nestjs/passport";
 
 @Injectable()
 export class ManagerGuard extends AuthGuard("manager-jwt") {
+  // oxlint-disable-next-line no-unused-vars
   handleRequest(err: any, user: any, info: any, _) {
     if (err || !user) {
       if (info?.name === "TokenExpiredError") {

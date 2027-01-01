@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 80,
+  "trailingComma": "all",
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    "admin/**",
+    "drizzle/meta/**",
+    "docs/schema/**",
+    "**/*.md",
+    "dist/**",
+    "coverage/**"
+  ]
+}

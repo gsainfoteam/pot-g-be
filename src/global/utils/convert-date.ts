@@ -2,7 +2,8 @@ import { formatInTimeZone } from "date-fns-tz";
 import { parseISO } from "date-fns";
 
 export const parseSeoulDate = (date: string | Date): Date => {
-  return date instanceof Date ? date : parseISO(date);
+  // 문자열이 아닌 값은 그대로 두어 @IsDate 가 400 으로 거절
+  return typeof date === "string" ? parseISO(date) : date;
 };
 
 export const toDateFormatWithTimezone = (date: Date): string => {

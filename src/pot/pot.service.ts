@@ -38,14 +38,9 @@ import {
 import { PotDetailDto } from "@src/pot/dto/pot.detail.dto";
 import { PotInfoDto } from "@src/pot/dto/pot.info.dto";
 import { UserRepository } from "@src/database/repository/user.repository";
-import {
-  addHours,
-  fromUnixTime,
-  getUnixTime,
-  subHours,
-  subMinutes,
-} from "date-fns";
-import { PopoService } from "@src/popo/popo.service";
+import { fromUnixTime, getUnixTime } from "date-fns";
+import { FofoService } from "@src/fofo/fofo.service";
+import { DelayCheckService } from "@src/fofo/delay-check.service";
 import { PotArchiveEventV1 } from "@src/pot/event/v1/pot-archive-event";
 import { PotOverviewDto } from "@src/pot/dto/pot.overview.dto";
 import { AccountingResultDto } from "@src/accounting/dto/confirm-accounting.dto";
@@ -57,7 +52,15 @@ import { ReportUserReqDto } from "@src/pot/dto/report-user.pot.dto";
 import { ReportEntity } from "@src/database/entity/report.entity";
 import { ReportRepository } from "@src/database/repository/report.repository";
 import { SlackService } from "nestjs-slack";
+import { Trace } from "@gsainfoteam/nest-observability";
 
+export type PotLeave = {
+  pot: Pot;
+  event: PotUserLeaveEventV1;
+  archiveEvent: PotArchiveEventV1 | null;
+};
+
+@Trace()
 @Injectable()
 export class PotService {
   private readonly logger = new Logger(PotService.name);
@@ -67,13 +70,14 @@ export class PotService {
     private readonly routeService: RouteService,
     @Inject(forwardRef(() => BroadcastingService))
     private readonly broadcastingService: BroadcastingService,
-    private readonly popoService: PopoService,
+    private readonly fofoService: FofoService,
     private readonly potRoomRepository: PotRoomRepository,
     private readonly potEventRepository: PotEventRepository,
     private readonly userPotRoomRepository: UserPotRoomRepository,
     private readonly userRepository: UserRepository,
     private readonly reportRepository: ReportRepository,
     private readonly slackService: SlackService,
+    private readonly delayCheckService: DelayCheckService,
   ) {}
 
   async createPot(
@@ -119,16 +123,21 @@ export class PotService {
       await this.userPotRoomRepository.insert(userPotRoomEntity, tx);
     });
 
-    const popoDepartureConfirmRequestChatMsg =
-      this.popoService.getPopoChatMsgByType(
+    const fofoDepartureConfirmRequestChatMsg =
+      this.fofoService.getFofoChatMsgByType(
         "popo-departure-confirm-request-v1",
       );
 
-    if (subHours(req.starts_at, 6) > new Date()) {
-      // starts_at 시간 6시간 전 메세지 발송 예약
-      this.popoService.asyncReservePopoChatMsg(
-        popoDepartureConfirmRequestChatMsg,
-        subHours(req.starts_at, 6),
+    const departureConfirmRequestSendAt = this.fofoService.resolveSendAt(
+      fofoDepartureConfirmRequestChatMsg,
+      req.starts_at,
+    );
+
+    if (departureConfirmRequestSendAt > new Date()) {
+      // starts_at 기준 정책 오프셋 시점에 메세지 발송 예약
+      this.fofoService.asyncReserveFofoChatMsg(
+        fofoDepartureConfirmRequestChatMsg,
+        departureConfirmRequestSendAt,
         null,
         pot,
         {
@@ -141,9 +150,9 @@ export class PotService {
         },
       );
     } else {
-      // 탑승 종료 시간이 6시간 이내로 남은 경우 즉시 메세지 발송
-      this.popoService.asyncSendPopoChatMsgToPotRoom(
-        popoDepartureConfirmRequestChatMsg,
+      // 발송 시점이 이미 지난 경우 즉시 메세지 발송
+      this.fofoService.asyncSendFofoChatMsgToPotRoom(
+        fofoDepartureConfirmRequestChatMsg,
         null,
         pot,
         {
@@ -158,12 +167,12 @@ export class PotService {
     }
 
     // ends_at 시간에 팟 자동 해산 예약
-    const popoAutoArchiveChatMsg = this.popoService.getPopoChatMsgByType(
+    const fofoAutoArchiveChatMsg = this.fofoService.getFofoChatMsgByType(
       "popo-auto-archive-no-departure-confirm-v1",
     );
 
-    this.popoService.asyncReservePopoChatMsg(
-      popoAutoArchiveChatMsg,
+    this.fofoService.asyncReserveFofoChatMsgFromAnchor(
+      fofoAutoArchiveChatMsg,
       req.ends_at,
       null,
       pot,
@@ -413,43 +422,46 @@ export class PotService {
     - PotFull: 팟이 가득 찬 경우
    */
   async enterPot(potPk: string, userCtx: UserContext): Promise<BaseResultDto> {
-    const pot = await this.getPot(potPk);
-    if (!pot) {
-      return BaseResultDto.PotNotExist;
-    }
-
-    // 이미 참여한 유저인 경우 참여 불가
-    if (pot.joinedUserPks.includes(userCtx.userId)) {
-      return BaseResultDto.OK;
-    }
-
-    const potUserInEvent: PotUserInEventV1 =
-      PotUserInEventV1.generatePotUserInEvent(potPk, new Date(), {
-        potRoomPk: potPk,
-        userPk: userCtx.userId,
-      });
-
-    try {
-      PotEventReducer.reduce(pot, potUserInEvent, true);
-    } catch (error) {
-      if (error instanceof PotEventError) {
-        return error.baseResultDto;
+    const change = await this.dbService.db.transaction(async (tx: TxType) => {
+      const pot = await this.lockPot(potPk, tx);
+      if (!pot) {
+        return BaseResultDto.PotNotExist;
       }
-      throw error; // 알 수 없는 오류는 다시 던짐
-    }
 
-    // userPotRoom Entity 생성
-    const userPotRoomEntity: UserPotRoomEntity = {
-      potRoomFk: pot.pk,
-      userFk: userCtx.userId,
-      isHost: false,
-      isArchived: false,
-    };
+      // 이미 참여한 유저에게는 저장 및 전송 없이 OK 반환
+      if (pot.joinedUserPks.includes(userCtx.userId)) {
+        return BaseResultDto.OK;
+      }
 
-    await this.dbService.db.transaction(async (tx: TxType) => {
+      const potUserInEvent: PotUserInEventV1 =
+        PotUserInEventV1.generatePotUserInEvent(potPk, new Date(), {
+          potRoomPk: potPk,
+          userPk: userCtx.userId,
+        });
+
+      try {
+        PotEventReducer.reduce(pot, potUserInEvent, true);
+      } catch (error) {
+        if (error instanceof PotEventError) {
+          return error.baseResultDto;
+        }
+        throw error; // 알 수 없는 오류는 다시 던짐
+      }
+
+      // userPotRoom Entity 생성
+      const userPotRoomEntity: UserPotRoomEntity = {
+        potRoomFk: pot.pk,
+        userFk: userCtx.userId,
+        isHost: false,
+        isArchived: false,
+      };
+
       await this.potEventRepository.saveEvent(potUserInEvent, tx);
       await this.userPotRoomRepository.insert(userPotRoomEntity, tx);
+      return { pot, potUserInEvent };
     });
+    if ("result" in change) return change;
+    const { pot, potUserInEvent } = change;
 
     this.broadcastingService.asyncBroadcastPotEvent(
       {
@@ -478,122 +490,58 @@ export class PotService {
     - PotAlreadyClosed: 이미 해산된 팟인 경우
   */
   async leavePot(potPk: string, userCtx: UserContext): Promise<BaseResultDto> {
-    const pot = await this.getPot(potPk);
-    if (!pot) {
-      return BaseResultDto.PotNotExist;
-    }
-
-    const previousHostUserPk = pot.hostUserPk;
-
-    const potUserLeaveEvent: PotUserLeaveEventV1 =
-      PotUserLeaveEventV1.generatePotUserLeaveEvent(potPk, new Date(), {
-        potRoomPk: potPk,
-        userPk: userCtx.userId,
-      });
-
-    try {
-      PotEventReducer.reduce(pot, potUserLeaveEvent, true);
-    } catch (error) {
-      if (error instanceof PotEventError) {
-        return error.baseResultDto;
-      }
-      throw error; // 알 수 없는 오류는 다시 던짐
-    }
-
-    await this.dbService.db.transaction(async (tx: TxType) => {
-      await this.potEventRepository.saveEvent(potUserLeaveEvent, tx);
-      await this.userPotRoomRepository.deleteByPotRoomFkAndUserFk(
-        pot.pk,
-        userCtx.userId,
-        tx,
-      );
-      // 방장이 바뀐 경우 user_pot_room 테이블의 is_host 업데이트
-      if (
-        pot.joinedUserPks.length > 0 &&
-        previousHostUserPk !== pot.hostUserPk
-      ) {
-        await this.userPotRoomRepository.updateHostStatus(
-          pot.pk,
-          previousHostUserPk,
-          false,
-          tx,
-        );
-        await this.userPotRoomRepository.updateHostStatus(
-          pot.pk,
-          pot.hostUserPk,
-          true,
-          tx,
-        );
-      }
+    const change = await this.dbService.db.transaction(async (tx: TxType) => {
+      const pot = await this.lockPot(potPk, tx);
+      if (!pot) return BaseResultDto.PotNotExist;
+      return this.tryLeaveUserFromPot(userCtx.userId, pot, tx);
     });
-
-    this.broadcastingService.asyncBroadcastPotEvent(
-      {
-        pot_pk: pot.pk,
-        timestamp: getUnixTime(potUserLeaveEvent.timestamp),
-        id: potUserLeaveEvent.id,
-        event_type: potUserLeaveEvent.eventType,
-        data: potUserLeaveEvent.toDto(),
-      },
-      pot.joinedUserPks,
-      pot.name,
-    );
-
-    // 모든 참여자가 퇴장했다면 팟 해산 이벤트 전송
-    if (pot.joinedUserPks.length === 0) {
-      await this.archivePot(pot);
-    }
-
+    if ("result" in change) return change;
+    this.broadcastLeave(change);
     return BaseResultDto.OK;
   }
 
   async leaveUserFromAllPot(userId: string, tx: TxType) {
-    // 사용자가 들어가있는 모든 팟 조회, 모두 leave 이벤트 추가
-    const potRoomEntityList = await this.potRoomRepository.getUserPotRoomList(
+    const rooms = await this.potRoomRepository.getUserPotRoomList(
       userId,
       "chat_v1",
+      tx,
     );
+    const leaves: PotLeave[] = [];
 
-    const potUserLeaveEventList: { pot: Pot; event: PotUserLeaveEventV1 }[] =
-      [];
-
-    for (const potRoomEntity of potRoomEntityList.filter(
-      (pre) => !pre.isArchived,
-    )) {
-      const { res, potUserLeaveEvent } = await this.tryLeaveUserFromPot(
-        userId,
-        potRoomEntity.pot,
-        tx,
-      );
-      if (res !== BaseResultDto.OK) {
-        // 미정산 등 문제 발생, 바로 에러 던지기
-        return res;
-      }
-      potUserLeaveEventList.push({
-        pot: potRoomEntity.pot,
-        event: potUserLeaveEvent,
-      });
+    // 여러 팟에 속한 사용자가 동시에 탈퇴해도 같은 순서로 잠근다.
+    for (const room of rooms
+      .filter((room) => !room.isArchived)
+      .sort((a, b) => a.pk.localeCompare(b.pk))) {
+      const pot = await this.lockPot(room.pk, tx);
+      if (!pot || pot.isArchived || !pot.joinedUserPks.includes(userId))
+        continue;
+      const change = await this.tryLeaveUserFromPot(userId, pot, tx);
+      if ("result" in change) return change;
+      leaves.push(change);
     }
-
-    // 다른 팟 사용자로의 이벤트 전송은 모든 팟으로부터의 퇴장이 끝난 후 진행합니다.
-    potUserLeaveEventList.forEach(({ pot, event }) => {
-      this.broadcastingService.asyncBroadcastPotEvent(
-        {
-          pot_pk: pot.pk,
-          timestamp: getUnixTime(event.timestamp),
-          id: event.id,
-          event_type: event.eventType,
-          data: event.toDto(),
-        },
-        pot.joinedUserPks,
-        pot.name,
-      );
-    });
-
-    return BaseResultDto.OK;
+    return { leaves };
   }
 
-  private async tryLeaveUserFromPot(userId: string, pot: Pot, tx: TxType) {
+  broadcastLeave({ pot, event, archiveEvent }: PotLeave) {
+    this.broadcastingService.asyncBroadcastPotEvent(
+      {
+        pot_pk: pot.pk,
+        timestamp: getUnixTime(event.timestamp),
+        id: event.id,
+        event_type: event.eventType,
+        data: event.toDto(),
+      },
+      pot.joinedUserPks,
+      pot.name,
+    );
+    if (archiveEvent) this.broadcastArchive(pot, archiveEvent);
+  }
+
+  private async tryLeaveUserFromPot(
+    userId: string,
+    pot: Pot,
+    tx: TxType,
+  ): Promise<BaseResultDto | PotLeave> {
     // 해당 팟에서 사용자 제거
     const previousHostUserPk = pot.hostUserPk;
 
@@ -607,7 +555,7 @@ export class PotService {
       PotEventReducer.reduce(pot, potUserLeaveEvent, true);
     } catch (error) {
       if (error instanceof PotEventError) {
-        return { res: error.baseResultDto, potUserLeaveEvent: null };
+        return error.baseResultDto;
       }
       throw error; // 알 수 없는 오류는 다시 던짐
     }
@@ -634,12 +582,11 @@ export class PotService {
       );
     }
 
-    // 모든 참여자가 퇴장했다면 팟 해산 이벤트 전송
-    if (pot.joinedUserPks.length === 0) {
-      await this.archivePot(pot, tx);
-    }
-
-    return { res: BaseResultDto.OK, potUserLeaveEvent };
+    const archiveEvent =
+      pot.joinedUserPks.length === 0
+        ? await this.archivePotInTransaction(pot, tx)
+        : null;
+    return { pot, event: potUserLeaveEvent, archiveEvent };
   }
 
   /*
@@ -659,35 +606,38 @@ export class PotService {
     targetUserId: string,
     userCtx: UserContext,
   ): Promise<BaseResultDto> {
-    const pot = await this.getPot(potPk);
-    if (!pot) {
-      return BaseResultDto.PotNotExist;
-    }
-
-    const potUserKickEvent: PotUserKickEventV1 =
-      PotUserKickEventV1.generatePotUserKickEvent(potPk, new Date(), {
-        potRoomPk: potPk,
-        userPk: userCtx.userId,
-        kickedUserPk: targetUserId,
-      });
-
-    try {
-      PotEventReducer.reduce(pot, potUserKickEvent, true);
-    } catch (error) {
-      if (error instanceof PotEventError) {
-        return error.baseResultDto;
+    const change = await this.dbService.db.transaction(async (tx: TxType) => {
+      const pot = await this.lockPot(potPk, tx);
+      if (!pot) {
+        return BaseResultDto.PotNotExist;
       }
-      throw error; // 알 수 없는 오류는 다시 던짐
-    }
 
-    await this.dbService.db.transaction(async (tx: TxType) => {
+      const potUserKickEvent: PotUserKickEventV1 =
+        PotUserKickEventV1.generatePotUserKickEvent(potPk, new Date(), {
+          potRoomPk: potPk,
+          userPk: userCtx.userId,
+          kickedUserPk: targetUserId,
+        });
+
+      try {
+        PotEventReducer.reduce(pot, potUserKickEvent, true);
+      } catch (error) {
+        if (error instanceof PotEventError) {
+          return error.baseResultDto;
+        }
+        throw error; // 알 수 없는 오류는 다시 던짐
+      }
+
       await this.potEventRepository.saveEvent(potUserKickEvent, tx);
       await this.userPotRoomRepository.deleteByPotRoomFkAndUserFk(
         pot.pk,
         targetUserId,
         tx,
       );
+      return { pot, potUserKickEvent };
     });
+    if ("result" in change) return change;
+    const { pot, potUserKickEvent } = change;
 
     this.broadcastingService.asyncBroadcastPotEvent(
       {
@@ -705,11 +655,11 @@ export class PotService {
   }
 
   /*
-    팟의 출발 시간을 확정 or 수정합니다. 이는 팟의 방장만 가능합니다.
+    팟의 방장이 출발 시간을 확정합니다.
 
     - 시간 확정 불가능 이유
     - NotAHost: 해당 채팅방의 방장이 아닌 경우
-    - AfterDeparture: 확정된 출발 시간이 지난 경우 (택시 탑승이 이루어진 이후)
+    - AfterDepartureConfirmed: 출발 시간이 이미 확정된 경우
     - BeforeNow: 현재 시간보다 이른 시간으로 시간을 확정하는 경우
     - NotInAvailableTimeRange: 출발 가능 시작 시간과 출발 가능 종료 시간 사이가 아닌 시간으로 시간을 확정하는 경우
     - PotNotExist: potPK 가 존재하지 않는 팟인 경우
@@ -720,35 +670,56 @@ export class PotService {
     req: ConfirmDepartureTimeDto,
     userCtx: UserContext,
   ): Promise<BaseResultDto> {
-    const pot = await this.getPot(potPk);
-    if (!pot) {
-      return BaseResultDto.PotNotExist;
+    const confirmation = await this.dbService.db.transaction(
+      async (tx: TxType) => {
+        const room = await this.potRoomRepository.lockByPk(potPk, tx);
+        const pot = await this.getPot(potPk, tx);
+        if (!pot) {
+          return BaseResultDto.PotNotExist;
+        }
+
+        const potDepartureConfirmEvent: PotDepartureConfirmEventV1 =
+          PotDepartureConfirmEventV1.generatePotDepartureConfirmEvent(
+            potPk,
+            new Date(),
+            {
+              potRoomPk: potPk,
+              userPk: userCtx.userId,
+              departureTime: req.departure_time,
+            },
+          );
+
+        try {
+          PotEventReducer.reduce(pot, potDepartureConfirmEvent, true);
+        } catch (error) {
+          if (error instanceof PotEventError) {
+            return error.baseResultDto;
+          }
+          throw error; // 알 수 없는 오류는 다시 던짐
+        }
+
+        if (!room || room.isDeleted || room.isArchived) {
+          return BaseResultDto.PotAlreadyClosed;
+        }
+        if (room.isDepartureConfirmed) {
+          return BaseResultDto.AfterDepartureConfirmed;
+        }
+        await this.potRoomRepository.setDepartureTime(pot.pk, tx);
+        await this.potEventRepository.saveEvent(potDepartureConfirmEvent, tx);
+        const reservation = await this.delayCheckService.reserveIfEligible(
+          pot,
+          pot.departureTime,
+          tx,
+        );
+        return { pot, potDepartureConfirmEvent, reservation };
+      },
+    );
+
+    if ("result" in confirmation) return confirmation;
+    const { pot, potDepartureConfirmEvent } = confirmation;
+    if (confirmation.reservation) {
+      this.fofoService.reservationCreated$.next(confirmation.reservation);
     }
-
-    const potDepartureConfirmEvent: PotDepartureConfirmEventV1 =
-      PotDepartureConfirmEventV1.generatePotDepartureConfirmEvent(
-        potPk,
-        new Date(),
-        {
-          potRoomPk: potPk,
-          userPk: userCtx.userId,
-          departureTime: req.departure_time,
-        },
-      );
-
-    try {
-      PotEventReducer.reduce(pot, potDepartureConfirmEvent, true);
-    } catch (error) {
-      if (error instanceof PotEventError) {
-        return error.baseResultDto;
-      }
-      throw error; // 알 수 없는 오류는 다시 던짐
-    }
-
-    await this.dbService.db.transaction(async (tx: TxType) => {
-      await this.potRoomRepository.setDepartureTime(pot.pk, tx);
-      await this.potEventRepository.saveEvent(potDepartureConfirmEvent, tx);
-    });
 
     this.broadcastingService.asyncBroadcastPotEvent(
       {
@@ -761,13 +732,13 @@ export class PotService {
       pot.joinedUserPks,
     );
 
-    const departureConfirmedPopoChatMsg = this.popoService.getPopoChatMsgByType(
+    const departureConfirmedFofoChatMsg = this.fofoService.getFofoChatMsgByType(
       "popo-departure-confirmed-v1",
     );
 
     // 출발 시간 확정 안내 메세지 즉시 발송
-    this.popoService.asyncSendPopoChatMsgToPotRoom(
-      departureConfirmedPopoChatMsg,
+    this.fofoService.asyncSendFofoChatMsgToPotRoom(
+      departureConfirmedFofoChatMsg,
       null,
       pot,
       {
@@ -781,25 +752,30 @@ export class PotService {
     );
 
     // 출발 시간 확정 요청 메세지 삭제
-    this.popoService.asyncDeletePopoChatReservation(
+    this.fofoService.asyncDeleteFofoChatReservation(
       "popo-departure-confirm-request-v1",
       pot.pk,
     );
 
     // 팟 자동 해산 메세지 삭제
-    this.popoService.asyncDeletePopoChatReservation(
+    this.fofoService.asyncDeleteFofoChatReservation(
       "popo-auto-archive-no-departure-confirm-v1",
       pot.pk,
     );
 
-    const taxiCallPopoChatMsg = this.popoService.getPopoChatMsgByType(
+    const taxiCallFofoChatMsg = this.fofoService.getFofoChatMsgByType(
       "popo-reminder-taxi-call-v1",
     );
 
-    // 출발 확정을 20분 안으로 했을 경우 바로 발송
-    if (subMinutes(req.departure_time, 20) < new Date()) {
-      this.popoService.asyncSendPopoChatMsgToPotRoom(
-        taxiCallPopoChatMsg,
+    const taxiCallSendAt = this.fofoService.resolveSendAt(
+      taxiCallFofoChatMsg,
+      req.departure_time,
+    );
+
+    // 출발 확정 시점이 이미 발송 시점을 지났을 경우 바로 발송
+    if (taxiCallSendAt < new Date()) {
+      this.fofoService.asyncSendFofoChatMsgToPotRoom(
+        taxiCallFofoChatMsg,
         null,
         pot,
         {
@@ -809,26 +785,28 @@ export class PotService {
         },
       );
     } else {
-      // departureTime 시간 20분 전 taxi call reminder 메세지 발송 예약
-      this.popoService.asyncReservePopoChatMsg(
-        taxiCallPopoChatMsg,
-        subMinutes(req.departure_time, 20),
+      // departureTime 기준 정책 오프셋 시점에 taxi call reminder 메세지 발송 예약
+      this.fofoService.asyncReserveFofoChatMsg(
+        taxiCallFofoChatMsg,
+        taxiCallSendAt,
         null,
         pot,
         {
-          remainDepartureTime: 20,
+          remainDepartureTime: Math.round(
+            (req.departure_time.getTime() - taxiCallSendAt.getTime()) / 60000,
+          ),
         },
       );
     }
 
-    const accountingPopoChatMsg = this.popoService.getPopoChatMsgByType(
+    const accountingFofoChatMsg = this.fofoService.getFofoChatMsgByType(
       "popo-accounting-reminder-v1",
     );
 
-    // departureTime 시간 2시간 후 accounting reminder 메세지 발송 예약
-    this.popoService.asyncReservePopoChatMsg(
-      accountingPopoChatMsg,
-      addHours(req.departure_time, 2),
+    // departureTime 기준 정책 오프셋 시점에 accounting reminder 메세지 발송 예약
+    this.fofoService.asyncReserveFofoChatMsgFromAnchor(
+      accountingFofoChatMsg,
+      req.departure_time,
       null,
       pot,
     );
@@ -882,36 +860,39 @@ export class PotService {
     senderUserPk: string,
     senderUserName: string,
   ): Promise<BaseResultDto> {
-    const pot = await this.getPot(req.potRoomPk);
-    if (!pot) {
-      return BaseResultDto.PotNotExist;
-    }
-
-    const now = new Date();
-
-    const potChatEvent: PotChatEventV1 = PotChatEventV1.generatePotChatEvent(
-      req.potRoomPk,
-      now,
-      {
-        potRoomPk: req.potRoomPk,
-        userPk: senderUserPk,
-        message: req.message,
-        timestamp: now,
-      },
-    );
-
-    try {
-      PotEventReducer.reduce(pot, potChatEvent, true);
-    } catch (error) {
-      if (error instanceof PotEventError) {
-        return error.baseResultDto;
+    const change = await this.dbService.db.transaction(async (tx: TxType) => {
+      const pot = await this.lockPot(req.potRoomPk, tx);
+      if (!pot) {
+        return BaseResultDto.PotNotExist;
       }
-      throw error;
-    }
 
-    await this.dbService.db.transaction(async (tx: TxType) => {
+      const now = new Date();
+
+      const potChatEvent: PotChatEventV1 = PotChatEventV1.generatePotChatEvent(
+        req.potRoomPk,
+        now,
+        {
+          potRoomPk: req.potRoomPk,
+          userPk: senderUserPk,
+          message: req.message,
+          timestamp: now,
+        },
+      );
+
+      try {
+        PotEventReducer.reduce(pot, potChatEvent, true);
+      } catch (error) {
+        if (error instanceof PotEventError) {
+          return error.baseResultDto;
+        }
+        throw error;
+      }
+
       await this.potEventRepository.saveEvent(potChatEvent, tx);
+      return { pot, potChatEvent };
     });
+    if ("result" in change) return change;
+    const { pot, potChatEvent } = change;
 
     this.broadcastingService.asyncBroadcastPotEvent(
       {
@@ -929,61 +910,69 @@ export class PotService {
     return BaseResultDto.OK;
   }
 
-  async archivePot(pot: Pot, tx?: TxType): Promise<BaseResultDto> {
-    const now = new Date();
-
-    const potArchiveEvent: PotArchiveEventV1 =
-      PotArchiveEventV1.generatePotArchiveEvent(pot.pk, now, {
+  async archivePotInTransaction(
+    pot: Pot,
+    tx: TxType,
+  ): Promise<PotArchiveEventV1> {
+    const event = PotArchiveEventV1.generatePotArchiveEvent(
+      pot.pk,
+      new Date(),
+      {
         potRoomPk: pot.pk,
-      });
+      },
+    );
+    PotEventReducer.reduce(pot, event, true);
+    await this.potRoomRepository.archivePotRoom(pot.pk, tx);
+    await this.userPotRoomRepository.archiveByPotRoomFk(pot.pk, tx);
+    await this.potEventRepository.saveEvent(event, tx);
+    await this.fofoService.deleteAllFofoChatReservationInTransaction(
+      pot.pk,
+      tx,
+    );
+    return event;
+  }
 
+  async archivePot(pot: Pot): Promise<BaseResultDto> {
     try {
-      PotEventReducer.reduce(pot, potArchiveEvent, true);
+      const change = await this.dbService.db.transaction(async (tx: TxType) => {
+        const current = await this.lockPot(pot.pk, tx);
+        if (!current) return BaseResultDto.PotAlreadyClosed;
+        const event = await this.archivePotInTransaction(current, tx);
+        return { pot: current, event };
+      });
+      if ("result" in change) return change;
+      this.broadcastArchive(change.pot, change.event);
+      return BaseResultDto.OK;
     } catch (error) {
-      if (error instanceof PotEventError) {
-        return error.baseResultDto;
-      }
+      if (error instanceof PotEventError) return error.baseResultDto;
       throw error;
     }
+  }
 
-    const runQueries = async (tx: TxType) => {
-      await this.potRoomRepository.archivePotRoom(pot.pk, tx);
-      await this.userPotRoomRepository.archiveByPotRoomFk(pot.pk, tx);
-      await this.potEventRepository.saveEvent(potArchiveEvent, tx);
-    };
-
-    if (tx) {
-      await runQueries(tx);
-    } else {
-      await this.dbService.db.transaction(runQueries);
-    }
-
+  private broadcastArchive(pot: Pot, event: PotArchiveEventV1) {
     this.broadcastingService.asyncBroadcastPotEvent(
       {
         pot_pk: pot.pk,
-        timestamp: getUnixTime(potArchiveEvent.timestamp),
-        id: potArchiveEvent.id,
-        event_type: potArchiveEvent.eventType,
-        data: potArchiveEvent.toDto(),
+        timestamp: getUnixTime(event.timestamp),
+        id: event.id,
+        event_type: event.eventType,
+        data: event.toDto(),
       },
       pot.joinedUserPks,
     );
-
-    // 포포 예약 모두 삭제
-    await this.popoService.deleteAllPopoChatReservation(pot.pk);
-
-    return BaseResultDto.OK;
   }
 
-  async getPot(potRoomPk: string): Promise<Pot | null> {
-    // 여러 서버가 사용될 경우 pot 의 일관성을 보장할 수 없음
-    // 우선 로직만 따로 분리해 둡니다.
-    const pot: Pot =
-      await this.potEventRepository.findByIdWithoutChat(potRoomPk);
-    if (!pot.pk) {
-      return null;
-    }
-    return pot;
+  async lockPot(potPk: string, tx: TxType): Promise<Pot | null> {
+    if (!(await this.potRoomRepository.lockByPk(potPk, tx))) return null;
+    return this.getPot(potPk, tx);
+  }
+
+  async getPot(potRoomPk: string, tx?: TxType): Promise<Pot | null> {
+    const pot = await this.potEventRepository.findByIdWithoutChat(
+      potRoomPk,
+      tx,
+    );
+    return pot.pk ? pot : null;
   }
 
   private createPotCreateEvent(

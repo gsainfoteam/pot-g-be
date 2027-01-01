@@ -1,0 +1,225 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - develop
+      - "release/**"
+  push:
+    branches:
+      - develop
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  # 브랜치 전략(docs/branch-strategy.md)의 PR 규칙
+  branch-rule:
+    name: branch rule
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check branch name and target
+        # 브랜치 이름은 사용자가 정하는 값이므로 스크립트에 직접 넣지 않고 환경변수로 받음
+        env:
+          HEAD: ${{ github.head_ref }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          is_fix=false
+          if [[ "$HEAD" == fix/* ]]; then
+            is_fix=true
+            if ! [[ "$HEAD" =~ ^fix/[a-z0-9._-]+/(pgb|PGB)-[0-9]+$ ]]; then
+              echo "::error::운영 수정 브랜치 이름은 fix/<이름>/pgb-N 형식이어야 합니다: $HEAD"
+              exit 1
+            fi
+          fi
+
+          if [[ "$BASE" == release/* && "$is_fix" != true ]]; then
+            echo "::error::release/** 로 가는 PR 은 release 끝에서 분기한 fix/<이름>/pgb-N 브랜치여야 합니다: $HEAD -> $BASE"
+            exit 1
+          fi
+
+          if [[ "$is_fix" == true && "$BASE" != develop && "$BASE" != release/* ]]; then
+            echo "::error::fix/ 브랜치는 develop 또는 release/** 로만 머지할 수 있습니다: $HEAD -> $BASE"
+            exit 1
+          fi
+
+  check:
+    name: check
+    runs-on: ubuntu-latest
+
+    outputs:
+      report: ${{ steps.report.outputs.report }}
+
+    # runner 안에서만 쓰는 일회용 Postgres
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: potg
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d potg"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # 테스트가 설정값을 요구해서 넣는 가짜 값. 저장소 시크릿은 패키지 설치에만 씀
+    env:
+      DATABASE_URL: postgresql://postgres:password@localhost:5432/potg
+      IDP_URL: http://localhost:1
+      IDP_CLIENT_ID: ci
+      IDP_CLIENT_SECRET: ci
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - name: Install
+        run: bun install --frozen-lockfile
+        env:
+          NPM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build
+        run: bun run build
+
+      - name: Apply migrations
+        run: bun run db:migrate
+
+      - name: Check migration drift
+        run: |
+          bunx drizzle-kit generate
+          if [ -n "$(git status --porcelain drizzle)" ]; then
+            echo "::error::drizzle/schema 변경에 맞는 마이그레이션이 없습니다. bunx drizzle-kit generate 후 생성된 파일을 커밋하세요"
+            git status --porcelain drizzle
+            exit 1
+          fi
+
+      - name: Check schema docs
+        run: |
+          if ! bun run db:docs:check; then
+            echo "::error::docs/schema 가 스키마와 다릅니다. README 의 'DB 스키마 문서' 절차로 다시 생성해 커밋하세요"
+            exit 1
+          fi
+
+      - name: Test
+        run: bun run test:cov --coverageReporters=text --coverageReporters=json-summary --json --outputFile=test-results.json
+        env:
+          # 위에서 마이그레이션한 일회용 DB로 통합 테스트까지 돌림
+          RUN_LOCAL_DB_TESTS: "1"
+
+      - name: Write test report
+        id: report
+        if: ${{ !cancelled() }}
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          delimiter="report-$(openssl rand -hex 8)"
+          {
+            echo "report<<$delimiter"
+            node scripts/test-report.mjs
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+
+  # PR 에 쓰는 권한은 의존성 설치와 테스트를 돌리지 않는 이 job 에만 줌
+  comment:
+    needs: [check, e2e]
+    # fork 에서 온 PR 은 토큰이 읽기 전용이라 건너뜀
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (needs.check.outputs.report != '' || needs.e2e.outputs.report != '') }}
+    runs-on: ubuntu-latest
+
+    permissions:
+      pull-requests: write
+
+    steps:
+      - name: Comment test report
+        run: printf '%s\n\n%s\n' "$REPORT" "$E2E_REPORT" | gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file - --edit-last --create-if-none
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT: ${{ needs.check.outputs.report }}
+          E2E_REPORT: ${{ needs.e2e.outputs.report }}
+          PR: ${{ github.event.pull_request.number }}
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    outputs:
+      report: ${{ steps.report.outputs.report }}
+
+    # e2e 전용 일회용 Postgres (test/setup-env.ts 가 *_e2e 로컬 DB 만 허용)
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: potg_e2e
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d potg_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - name: Install
+        run: bun install --frozen-lockfile
+        env:
+          NPM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Apply migrations
+        run: bun run db:migrate
+        env:
+          DATABASE_URL: postgresql://postgres:password@localhost:55433/potg_e2e
+
+      - name: E2E test
+        # outputFile 은 jest rootDir(test/) 기준이라 루트에 쓰려면 ../
+        run: bun run test:e2e --json --outputFile=../test-results.json
+
+      - name: Write test report
+        id: report
+        if: ${{ !cancelled() }}
+        env:
+          REPORT_TITLE: E2E 테스트 결과
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          delimiter="report-$(openssl rand -hex 8)"
+          {
+            echo "report<<$delimiter"
+            node scripts/test-report.mjs
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
