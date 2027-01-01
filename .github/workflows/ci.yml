@@ -88,6 +88,7 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     # e2e 전용 일회용 Postgres (test/setup-env.ts 가 *_e2e 로컬 DB 만 허용)
     services:
@@ -99,7 +100,7 @@ jobs:
         ports:
           - 55433:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d potg_e2e"
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d potg_e2e"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10

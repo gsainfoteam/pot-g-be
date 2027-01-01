@@ -61,6 +61,10 @@ describe("pot search", () => {
     const window = await search({ starts_at: at(3), ends_at: at(11) });
     expect(window.ids).toEqual([early, other]);
     expect(window.total).toBe(2);
+    // starts_at 전에 끝나는 팟은 빠짐
+    expect((await search({ starts_at: at(5), ends_at: at(11) })).ids).toEqual([
+      other,
+    ]);
   });
 
   it("pages with offset as a page number", async () => {

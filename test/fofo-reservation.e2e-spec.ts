@@ -125,17 +125,22 @@ describe("fofo reservation and delivery", () => {
       ),
     );
 
+    const readyPks = async () =>
+      (await deliveries.findReady()).map((d) => d.pk);
+    expect(await readyPks()).toContain(pk);
+
     const claims = await Promise.all(
       Array.from({ length: 5 }, () => deliveries.claim(pk)),
     );
     const [first, ...rest] = claims.filter(Boolean);
     expect(rest).toEqual([]);
-    expect((await deliveries.findReady()).map((d) => d.pk)).not.toContain(pk);
+    expect(await readyPks()).not.toContain(pk);
 
     await ctx.db
       .update(fofoChatDelivery)
       .set({ leaseUntil: new Date(Date.now() - 1000) })
       .where(eq(fofoChatDelivery.pk, pk));
+    expect(await readyPks()).toContain(pk);
     const second = await deliveries.claim(pk);
     expect(second.leaseToken).not.toBe(first.leaseToken);
     // 점유를 잃은 작업자는 진행 상황을 덮어쓰지 못함

@@ -123,10 +123,12 @@ export async function waitFor<T>(
   throw new Error("Timed out waiting for the expected state");
 }
 
-// Date 만 앞당김. 타이머와 소켓은 실제대로 동작
+// Date 만 앞당김. 타이머와 소켓은 실제대로 동작.
+// 이벤트 순서는 timestamp 뿐이라 시계가 1ms 단위로 계속 흘러야 겹치지 않음 (advanceTimers)
 export function travelTo(date: Date) {
   jest.useFakeTimers({
     now: date,
+    advanceTimers: 1,
     doNotFake: [
       "hrtime",
       "nextTick",

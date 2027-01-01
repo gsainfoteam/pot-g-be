@@ -36,10 +36,9 @@ describe("pot flow: create, join, leave, confirm departure, accounting", () => {
     bankPk = (await ctx.get("/api/v1/accounting/bank", a))[0].id;
   });
 
-  afterAll(async () => {
-    jest.useRealTimers();
-    await ctx.close();
-  });
+  afterEach(() => jest.useRealTimers());
+
+  afterAll(() => ctx.close());
 
   async function createPot(host: E2eUser) {
     const res = await ctx.post("/api/v1/pot/create", host, {
@@ -204,50 +203,72 @@ describe("pot flow: create, join, leave, confirm departure, accounting", () => {
     const mine = await ctx.get("/api/v1/pot/me", b);
     expect(mine.pot_list).toEqual([]);
     expect(await reservationTypes(potPk)).toEqual([]);
-    jest.useRealTimers();
   });
 
   async function departedPot(host: E2eUser, guest: E2eUser) {
     const potPk = await createPot(host);
-    await ctx.post(`/api/v1/pot/${potPk}/in`, guest);
-    await ctx.post(`/api/v1/pot/${potPk}/departure/confirm`, host, {
-      departure_time: new Date(Date.now() + 2 * HOUR).toISOString(),
-    });
+    expect((await ctx.post(`/api/v1/pot/${potPk}/in`, guest)).result).toBe(
+      "OK",
+    );
+    const confirmed = await ctx.post(
+      `/api/v1/pot/${potPk}/departure/confirm`,
+      host,
+      { departure_time: new Date(Date.now() + 2 * HOUR).toISOString() },
+    );
+    expect(confirmed.result).toBe("OK");
+    // 확정 뒤 비동기 예약이 끝나기 전에 시계를 옮기면 예약이 실패함
+    await waitFor(
+      () => reservationTypes(potPk),
+      (types) =>
+        types.join() ===
+        "popo-accounting-reminder-v1,popo-reminder-taxi-call-v1",
+    );
     travelTo(new Date(Date.now() + 2 * HOUR + 11 * 60_000));
     return potPk;
   }
 
-  // 알려진 버그. 고치면 it.failing 이 실패하므로 그때 it 으로 바꿈
-  it.failing("keeps the payer in the pot until everyone has paid", async () => {
+  // 알려진 버그를 지금 동작 그대로 고정. 고치면 실패하므로 그때 기대값을 바꿈
+  it("known bug: lets the payer leave before everyone has paid", async () => {
     const potPk = await departedPot(a, c);
-    await ctx.post(
+    const requested = await ctx.post(
       `/api/v1/accounting/pot/${potPk}/request`,
       a,
       request([c], "22222222"),
     );
+    expect(requested.result).toBe("OK");
 
     const res = await ctx.post(`/api/v1/pot/${potPk}/out`, a);
-    expect(res.result).toBe("NotYetPaymentCompleted");
+    // 올바른 값: "NotYetPaymentCompleted"
+    expect(res.result).toBe("OK");
   });
 
-  it.failing("saves a new account over the stored one", async () => {
-    jest.useRealTimers();
+  it("known bug: fails with 500 when saving over a stored account", async () => {
     await ctx.post("/api/v1/accounting/me", d, {
       bank_pk: bankPk,
       account: "33333333",
     });
     const potPk = await departedPot(d, b);
     const body = request([b], "44444444");
+    ctx.slack.sendText.mockClear();
 
-    await ctx.post(`/api/v1/accounting/pot/${potPk}/request`, d, {
-      ...body,
-      account_info: { ...body.account_info, need_set: true },
-    });
+    // 올바른 동작: 201 이고 저장된 계좌가 44444444 로 바뀜
+    await ctx
+      .http()
+      .post(`/api/v1/accounting/pot/${potPk}/request`)
+      .auth(d.token, { type: "bearer" })
+      .send({
+        ...body,
+        account_info: { ...body.account_info, need_set: true },
+      })
+      .expect(500);
 
+    expect(JSON.stringify(ctx.slack.sendText.mock.calls)).toContain(
+      "user_bank",
+    );
     const rows = await ctx.db
       .select()
       .from(userBank)
       .where(eq(userBank.userFk, d.id));
-    expect(rows.map((r) => r.account)).toEqual(["44444444"]);
+    expect(rows.map((r) => r.account)).toEqual(["33333333"]);
   });
 });
