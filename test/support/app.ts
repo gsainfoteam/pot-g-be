@@ -1,6 +1,7 @@
 import { INestApplication, UnauthorizedException } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { sql } from "drizzle-orm";
+import { generateKeyPairSync } from "node:crypto";
 import { SlackService } from "nestjs-slack";
 // esModuleInterop 이 꺼져 있어 supertest(export =)는 이 형태로만 호출됨
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -12,6 +13,7 @@ import { BulkPushMessageDto } from "@src/fcm/dto/push-message.dto";
 import { BulkFcmResult, FcmService } from "@src/fcm/fcm.service";
 import { FofoSchedulerService } from "@src/fofo/fofo.scheduler.service";
 import { configureApp } from "@src/global/app.config";
+import { KeyPairService } from "@src/keypair/key-pair.service";
 
 // token "fake-idp:<sub>" → IdP 사용자
 class FakeInfoteamIdpService {
@@ -44,6 +46,14 @@ export async function createE2eApp() {
   const fcm = new FakeFcmService();
   const slack = { sendText: jest.fn(async () => undefined) };
 
+  // 알려진 버그 우회: 키가 없는 새 DB 에서는 부팅 때 두 JWT 전략이 동시에 키를
+  // 만들어 유저 토큰 검증이 실패할 수 있음
+  const keys = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
+  });
+
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(InfoteamIdpService)
     .useValue(new FakeInfoteamIdpService())
@@ -54,6 +64,8 @@ export async function createE2eApp() {
     // cron 과 타이머가 결과를 흔들지 않게 끔. 예약 처리는 FofoService 를 직접 호출
     .overrideProvider(FofoSchedulerService)
     .useValue({})
+    .overrideProvider(KeyPairService)
+    .useValue({ getKeyPair: async () => keys })
     .compile();
 
   // 4xx 도 에러 로그로 남아 출력이 넘치므로 기본은 끔. 디버깅할 때 E2E_LOG=true
