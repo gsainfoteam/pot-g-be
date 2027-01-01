@@ -1,0 +1,46 @@
+# POST /api/v1/pot/:potPk/out
+
+PGB-129 · 팟 퇴장. 방장이면 다음 사람에게 넘기고, 마지막이면 해산
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Client
+  participant Guard as UserGuard
+  participant Controller as PotController
+  participant PotService
+  participant PotEventRepository
+  participant BroadcastingService
+  participant PostgreSQL@{ "type": "database" }
+
+  Client->>Guard: POST /api/v1/pot/:potPk/out
+  Note over Client,Guard: ref: UserGuard — flow/auth-guards.md<br/>401 Token expired / Invalid token / Token not active / Authentication failed
+  Guard->>Controller: 요청 전달
+  Controller->>PotService: leavePot(potPk)
+  PotService->>PotEventRepository: findByIdWithoutChat(potPk)
+  PotEventRepository->>PostgreSQL: SELECT pot_event (chat_v1 제외)
+  Note over PotService: 이벤트를 reduce 해 Pot 상태 복원
+  alt 팟 없음
+    PotService--xClient: 201 {result: PotNotExist}
+  end
+  Note over PotService: PotEventReducer.reduce(user_leave_v1, 검증 포함)
+  alt 검증 실패
+    PotService--xClient: 201 {result: PotAlreadyClosed / UserNotInPot / NotYetPaymentConfirmed / AfterDepartureConfirmed}
+  end
+  Note over PotService: 정산 대상인데 미확인이면 NotYetPaymentConfirmed<br/>출발 확정 후 정산 요청 전이면 AfterDepartureConfirmed
+  rect rgba(120, 120, 120, 0.12)
+    Note over PotService,PostgreSQL: transaction (DatabaseService.db.transaction)
+    PotService->>PostgreSQL: INSERT pot_event(user_leave_v1, host_changed_to)
+    PotService->>PostgreSQL: DELETE user_pot_room
+    opt 남은 사람이 있고 방장이 바뀜
+      PotService->>PostgreSQL: UPDATE user_pot_room.is_host
+    end
+  end
+  Note over Controller,BroadcastingService: ── 커밋 뒤 ──
+  PotService-)BroadcastingService: asyncBroadcastPotEvent(user_leave_v1, 남은 참여자)
+  Note over BroadcastingService: flow/pot-event-broadcast.md
+  opt 남은 참여자 0명
+    PotService->>PotService: archivePot(pot) — flow/pot-archive.md
+  end
+  PotService-->>Client: 201 {result: OK}
+```
