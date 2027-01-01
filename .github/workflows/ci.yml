@@ -20,6 +20,9 @@ jobs:
   check:
     runs-on: ubuntu-latest
 
+    outputs:
+      report: ${{ steps.report.outputs.report }}
+
     # runner 안에서만 쓰는 일회용 Postgres
     services:
       postgres:
@@ -84,7 +87,36 @@ jobs:
           fi
 
       - name: Test
-        run: bun run test:cov
+        run: bun run test:cov --coverageReporters=text --coverageReporters=json-summary --json --outputFile=test-results.json
         env:
           # 위에서 마이그레이션한 일회용 DB로 통합 테스트까지 돌림
           RUN_LOCAL_DB_TESTS: "1"
+
+      - name: Write test report
+        id: report
+        if: ${{ !cancelled() }}
+        run: |
+          delimiter="report-$(openssl rand -hex 8)"
+          {
+            echo "report<<$delimiter"
+            node scripts/test-report.mjs
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
+
+  # PR 에 쓰는 권한은 의존성 설치와 테스트를 돌리지 않는 이 job 에만 줌
+  comment:
+    needs: check
+    # fork 에서 온 PR 은 토큰이 읽기 전용이라 건너뜀
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.check.outputs.report != '' }}
+    runs-on: ubuntu-latest
+
+    permissions:
+      pull-requests: write
+
+    steps:
+      - name: Comment test report
+        run: printf '%s\n' "$REPORT" | gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file - --edit-last --create-if-none
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT: ${{ needs.check.outputs.report }}
+          PR: ${{ github.event.pull_request.number }}
