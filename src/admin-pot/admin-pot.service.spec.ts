@@ -204,4 +204,32 @@ describe("AdminPotService", () => {
     });
     jest.restoreAllMocks();
   });
+
+  it("reports already archived pots when a later one fails", async () => {
+    const { service, potRooms, events, pots } = setup();
+    potRooms.findAllWithDeparture.mockResolvedValue([
+      room({ pk: "first" }),
+      room({ pk: "second" }),
+    ]);
+    events.findEventsWithoutChat.mockImplementation(async (pk: string) => [pk]);
+    jest
+      .spyOn(PotEventReducer, "reduceFromInitial")
+      .mockImplementation(([pk]: any) =>
+        makePot({
+          pk,
+          accountingRequestUserId: "host",
+          accountingRequestedUserPks: [],
+        }),
+      );
+    pots.archivePot
+      .mockResolvedValueOnce(BaseResultDto.OK)
+      .mockRejectedValueOnce(new Error("boom"));
+
+    await expect(
+      service.archiveZeroTargetAccountingPots(),
+    ).rejects.toMatchObject({
+      auditAfter: { archived_pot_pks: ["first"] },
+    });
+    jest.restoreAllMocks();
+  });
 });

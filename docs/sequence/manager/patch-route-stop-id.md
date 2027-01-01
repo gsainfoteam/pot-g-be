@@ -21,14 +21,16 @@ sequenceDiagram
   Audit->>PostgreSQL: 변경 전 대상 조회
   Audit->>Pipe: 요청 검증
   alt 검증 실패 (pk UUID, 이름 1~127자, lat·lng 좌표)
-    Pipe--xClient: 400 (pk: Validation failed (uuid is expected), body: class-validator 메시지)
+    Pipe--xAudit: 400 (pk: Validation failed (uuid is expected), body: class-validator 메시지)
+    Audit--xClient: failure 기록 후 그대로 전달
   end
   Pipe->>Controller: 요청 전달
   Controller->>AdminRouteService: updateStop(pk, req)
   AdminRouteService->>StopsRepository: findByPk
   StopsRepository->>PostgreSQL: SELECT stops
   alt 없음
-    AdminRouteService--xClient: 400 Stop not found.
+    AdminRouteService--xAudit: 400 Stop not found.
+    Audit--xClient: failure 기록 후 그대로 전달
   end
   rect rgba(120, 120, 120, 0.12)
     Note over AdminRouteService,PostgreSQL: transaction (DatabaseService.db.transaction)

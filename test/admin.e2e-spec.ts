@@ -217,6 +217,14 @@ describe("manager API", () => {
       }),
     ).toMatchObject({ delay_check_enabled: true });
     await patch(`route/${forward.pk}/deleted`, { is_deleted: true });
+    // 역방향 노선 ID 로도 생성 기록을 찾을 수 있음
+    expect(
+      await get(
+        `audit-log?action=route_create&target_id=${createdRoutes.at(-1)}`,
+        200,
+        superToken,
+      ),
+    ).toMatchObject({ total: 1 });
     const filter = `audit-log?action=route_update&admin_email=admin%40gm.gist.ac.kr&target_type=route&target_id=${forward.pk}&size=1`;
     expect(await get(filter, 200, superToken)).toMatchObject({
       items: [

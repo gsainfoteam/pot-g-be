@@ -6,6 +6,7 @@ import {
   useState,
 } from "react";
 import { api, ApiError } from "./api";
+import { clearAccessToken } from "./auth";
 
 export type CurrentManager = { email: string; role: number };
 
@@ -47,6 +48,15 @@ export function CurrentManagerProvider({
         <p className="error-text">{error}</p>
         <button className="button secondary small" onClick={load}>
           다시 시도
+        </button>
+        <button
+          className="button secondary small"
+          onClick={() => {
+            clearAccessToken();
+            window.location.replace("/login");
+          }}
+        >
+          로그아웃
         </button>
       </>
     );

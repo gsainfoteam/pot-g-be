@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, or, sql } from "drizzle-orm";
 import { adminAuditLog } from "@drizzle-schema/admin-audit-log";
 import { DatabaseService } from "@src/database/database.service";
 import { TxType } from "@src/global/types/tx.types";
@@ -23,7 +23,14 @@ export class AdminAuditLogRepository {
       action != null ? eq(adminAuditLog.action, action) : undefined,
       adminEmail != null ? eq(adminAuditLog.adminEmail, adminEmail) : undefined,
       targetType != null ? eq(adminAuditLog.targetType, targetType) : undefined,
-      targetId != null ? eq(adminAuditLog.targetId, targetId) : undefined,
+      // 노선 생성(정·역방향)과 일괄 해산은 대상이 여럿이라 after 안의 ID도 찾는다.
+      targetId != null
+        ? or(
+            eq(adminAuditLog.targetId, targetId),
+            sql`${adminAuditLog.after} @> ${JSON.stringify([{ pk: targetId }])}::jsonb`,
+            sql`${adminAuditLog.after} @> ${JSON.stringify({ archived_pot_pks: [targetId] })}::jsonb`,
+          )
+        : undefined,
     );
 
     return this.dbService.db.transaction(

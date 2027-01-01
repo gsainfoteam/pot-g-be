@@ -20,7 +20,8 @@ sequenceDiagram
   Guard->>Audit: 가드 통과
   Audit->>Pipe: 요청 검증
   alt 검증 실패 (이름 1~127자, lat·lng 좌표)
-    Pipe--xClient: 400 (class-validator 메시지)
+    Pipe--xAudit: 400 (class-validator 메시지)
+    Audit--xClient: failure 기록 후 그대로 전달
   end
   Pipe->>Controller: 요청 전달
   Controller->>AdminRouteService: createStop(req)

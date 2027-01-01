@@ -129,6 +129,27 @@ describe("AuditInterceptor", () => {
     );
   });
 
+  it("keeps committed changes on a failed request", async () => {
+    const { interceptor, context, repository, snapshot, tx } =
+      setup("admin_role_update");
+    snapshot.mockResolvedValueOnce({ role: 0 });
+    snapshot.mockResolvedValueOnce({ role: 1 });
+    const error = new Error("Cache refresh failed");
+    const output = await interceptor.intercept(context, {
+      handle: () => throwError(() => error),
+    });
+
+    await expect(lastValueFrom(output)).rejects.toBe(error);
+    expect(repository.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        result: "failure",
+        before: { role: 0 },
+        after: { role: 1 },
+      }),
+      tx,
+    );
+  });
+
   it("returns the handler response when the audit write fails", async () => {
     const { interceptor, context, repository } = setup("admin_create", {
       pk: undefined,

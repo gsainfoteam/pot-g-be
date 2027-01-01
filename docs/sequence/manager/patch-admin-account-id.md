@@ -22,16 +22,19 @@ sequenceDiagram
   Audit->>PostgreSQL: 변경 전 대상 조회
   Audit->>Pipe: 요청 검증
   alt 검증 실패 (pk UUID, role enum)
-    Pipe--xClient: 400 (pk: Validation failed (uuid is expected), body: class-validator 메시지)
+    Pipe--xAudit: 400 (pk: Validation failed (uuid is expected), body: class-validator 메시지)
+    Audit--xClient: failure 기록 후 그대로 전달
   end
   Pipe->>Controller: 요청 전달
   Controller->>AdminAccountService: updateRole(pk, role)
   AdminAccountService->>AdminAccountRepository: findByPk
   AdminAccountRepository->>PostgreSQL: SELECT admin_account
   alt 없음
-    AdminAccountService--xClient: 404 Admin account not found.
+    AdminAccountService--xAudit: 404 Admin account not found.
+    Audit--xClient: failure 기록 후 그대로 전달
   else 본인 계정
-    AdminAccountService--xClient: 403 You cannot change your own role.
+    AdminAccountService--xAudit: 403 You cannot change your own role.
+    Audit--xClient: failure 기록 후 그대로 전달
   end
   rect rgba(120, 120, 120, 0.12)
     Note over AdminAccountService,PostgreSQL: transaction (DatabaseService.db.transaction)

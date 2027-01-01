@@ -21,6 +21,18 @@ export type AuditMetadata = {
   targetType: (typeof adminAuditLogTargetType.enumValues)[number];
 };
 
+function changedFields(previous: object, updated: object) {
+  const old = new Map(Object.entries(previous));
+  const changes = Object.entries(updated).filter(
+    ([key, value]) =>
+      key !== "updatedAt" && !isDeepStrictEqual(old.get(key), value),
+  );
+  return {
+    before: Object.fromEntries(changes.map(([key]) => [key, old.get(key)])),
+    after: Object.fromEntries(changes),
+  };
+}
+
 @Injectable()
 export class AuditInterceptor implements NestInterceptor {
   constructor(
@@ -50,11 +62,25 @@ export class AuditInterceptor implements NestInterceptor {
 
     return next.handle().pipe(
       catchError(async (error: unknown) => {
+        // 커밋 뒤(캐시 갱신 등)나 일괄 작업 중간에 실패해도 이미 반영된 변경은 남긴다.
+        let changes: { before: object | null; after: unknown } = {
+          before: null,
+          after: (error as { auditAfter?: unknown } | null)?.auditAfter ?? null,
+        };
+        if (snapshot) {
+          const updated = await this.auditLogs.snapshot(
+            metadata.targetType,
+            id,
+          );
+          if (updated) {
+            const diff = changedFields(snapshot, updated);
+            if (Object.keys(diff.after).length) changes = diff;
+          }
+        }
         await this.auditLogs.record({
           ...entry,
           result: "failure",
-          before: null,
-          after: null,
+          ...changes,
         });
         throw error;
       }),
@@ -81,16 +107,7 @@ export class AuditInterceptor implements NestInterceptor {
             id,
           );
           if (snapshot && updated) {
-            const previous = new Map(Object.entries(snapshot));
-            const changes = Object.entries(updated).filter(
-              ([key, value]) =>
-                key !== "updatedAt" &&
-                !isDeepStrictEqual(previous.get(key), value),
-            );
-            before = Object.fromEntries(
-              changes.map(([key]) => [key, previous.get(key)]),
-            );
-            after = Object.fromEntries(changes);
+            ({ before, after } = changedFields(snapshot, updated));
           }
         }
 

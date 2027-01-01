@@ -21,17 +21,20 @@ sequenceDiagram
   Guard->>Audit: 가드 통과
   Audit->>Pipe: 요청 검증
   alt 검증 실패 (email 형식, role enum)
-    Pipe--xClient: 400 (class-validator 메시지)
+    Pipe--xAudit: 400 (class-validator 메시지)
+    Audit--xClient: failure 기록 후 그대로 전달
   end
   Pipe->>Controller: 요청 전달
   Controller->>AdminAccountService: create(email, role)
   alt @gm.gist.ac.kr 아님
-    AdminAccountService--xClient: 400 Only gm.gist.ac.kr emails can be registered.
+    AdminAccountService--xAudit: 400 Only gm.gist.ac.kr emails can be registered.
+    Audit--xClient: failure 기록 후 그대로 전달
   end
   AdminAccountService->>AdminAccountRepository: findByEmail
   AdminAccountRepository->>PostgreSQL: SELECT admin_account
   alt 이미 등록됨
-    AdminAccountService--xClient: 409 This admin email is already registered.
+    AdminAccountService--xAudit: 409 This admin email is already registered.
+    Audit--xClient: failure 기록 후 그대로 전달
   end
   rect rgba(120, 120, 120, 0.12)
     Note over AdminAccountService,PostgreSQL: transaction (DatabaseService.db.transaction)
