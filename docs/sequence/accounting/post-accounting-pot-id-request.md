@@ -1,0 +1,67 @@
+# POST /api/v1/accounting/pot/:potPk/request
+
+PGB-129 · 결제자의 정산 요청
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Client
+  participant Guard as UserGuard
+  participant Controller as AccountingController
+  participant AccountingService
+  participant PotService
+  participant UserBankRepository
+  participant BroadcastingService
+  participant FofoService
+  participant PostgreSQL@{ "type": "database" }
+
+  Client->>Guard: POST /api/v1/accounting/pot/:potPk/request
+  Note over Client,Guard: ref: UserGuard — flow/auth-guards.md<br/>401 Token expired / Invalid token / Token not active / Authentication failed
+  Guard->>Controller: 요청 전달
+  Controller->>AccountingService: requestAccounting(potPk, total_cost, cost_per_user, account_info, requested_user)
+  alt |total - per × (요청 인원+1)| ≥ 5000
+    AccountingService--xClient: 201 {result: CostPerUserMismatch}
+  else 금액 음수
+    AccountingService--xClient: 201 {result: CostCannotBeNegative}
+  end
+  AccountingService->>PotService: getPot(potPk)
+  PotService->>PostgreSQL: SELECT pot_event
+  alt 팟 없음
+    AccountingService--xClient: 201 {result: PotNotExist}
+  else 이미 정산 요청됨
+    AccountingService--xClient: 201 {result: AlreadyRequested}
+  end
+  AccountingService->>UserBankRepository: findByUserPk
+  UserBankRepository->>PostgreSQL: SELECT user_bank
+  alt 계좌 없음 + use_exist_info
+    AccountingService--xClient: 201 {result: AccountInfoNotSet}
+  else 새 계좌를 사용
+    Note over AccountingService: 400 Invalid bank_pk / Invalid account format
+  else 기존 계좌 사용
+    Note over AccountingService: 은행 캐시에 없으면 500 User bank's bank entity not found
+  end
+  Note over AccountingService: accounting_request_v1 reduce (검증 포함)
+  alt 검증 실패
+    AccountingService--xClient: 201 {result: PotAlreadyClosed / UserNotInPot / BeforeDeparture}
+  else 출발 시간 미확정, 또는 requested_user 에 팟 밖 사용자
+    AccountingService--xClient: 500 An unexpected error occurred.
+  end
+  Note over AccountingService: BeforeDeparture: 출발 시간 + 10분이 안 지남
+  rect rgba(120, 120, 120, 0.12)
+    Note over AccountingService,PostgreSQL: transaction (DatabaseService.db.transaction)
+    opt account_info.need_set
+      AccountingService->>PostgreSQL: INSERT user_bank
+    end
+    AccountingService->>PostgreSQL: INSERT pot_event(accounting_request_v1)
+  end
+  Note over Controller,FofoService: ── 커밋 뒤 ──
+  AccountingService-)BroadcastingService: asyncBroadcastPotEvent(accounting_request_v1)
+  alt total_cost = 0 또는 요청 인원 0명
+    AccountingService->>AccountingService: processConfirmAccounting (전원 완료 처리)
+    Note over AccountingService: post-accounting-pot-id-confirm.md 의 저장 이후 흐름
+  else
+    AccountingService-)FofoService: send popo-accounting-request-v1
+  end
+  AccountingService-)FofoService: delete 예약 popo-accounting-reminder-v1
+  AccountingService-->>Client: 201 {result: OK}
+```
