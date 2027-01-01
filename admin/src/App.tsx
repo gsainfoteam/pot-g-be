@@ -3,6 +3,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { CallbackPage } from "./pages/CallbackPage";
 import { DashboardLayout } from "./pages/DashboardLayout";
 import { AdminAccountsPage } from "./pages/AdminAccountsPage";
+import { AuditLogPage } from "./pages/AuditLogPage";
 import { PotsPage } from "./pages/PotsPage";
 import { PotDetailPage } from "./pages/PotDetailPage";
 import { RoutesPage } from "./pages/RoutesPage";
@@ -45,6 +46,7 @@ export function App() {
         <Route path="fofo-messages" element={<FofoMessagesPage />} />
         <Route path="fofo-message-status" element={<FofoMessageStatusPage />} />
         <Route path="admin-accounts" element={<AdminAccountsPage />} />
+        <Route path="audit-logs" element={<AuditLogPage />} />
         <Route path="pot-cleanup" element={<PotCleanupPage />} />
         <Route index element={<StatusPage />} />
         <Route path="stats" element={<StatsPage />} />

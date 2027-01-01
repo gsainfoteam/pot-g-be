@@ -9,6 +9,9 @@ import { api, ApiError } from "./api";
 
 export type CurrentManager = { email: string; role: number };
 
+// 서버의 AdminAccountRole enum 값과 맞춰야 합니다.
+export const ROLE_SUPERADMIN = 1;
+
 const CurrentManagerContext = createContext<CurrentManager | null>(null);
 
 // 로그인 직후 한 번 현재 계정 정보를 조회해서 하위 화면에서 공유합니다.

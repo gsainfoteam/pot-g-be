@@ -45,6 +45,18 @@
   overflow-x: auto;
 }
 
+.audit-log-change summary {
+  cursor: pointer;
+}
+
+.audit-log-change pre {
+  max-width: 24rem;
+  padding: 8px;
+  background: var(--field-grey);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .user-identifier {
   overflow-wrap: anywhere;
   font-family: monospace;

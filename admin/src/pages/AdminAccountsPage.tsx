@@ -1,10 +1,9 @@
 import { FormEvent, useEffect, useState } from "react";
 import { api, ApiError } from "../lib/api";
-import { useCurrentManager } from "../lib/current-manager";
+import { ROLE_SUPERADMIN, useCurrentManager } from "../lib/current-manager";
 
 // 서버의 AdminAccountRole enum 값과 맞춰야 합니다.
 const ROLE_ADMIN = 0;
-const ROLE_SUPERADMIN = 1;
 
 type AdminAccountDto = {
   pk: string;
