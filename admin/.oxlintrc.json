@@ -3,18 +3,13 @@
   "categories": {
     "correctness": "off"
   },
-  "plugins": [
-    "typescript",
-    "react"
-  ],
+  "plugins": ["typescript", "react"],
   "env": {
     "builtin": true,
     "es2020": true,
     "browser": true
   },
-  "ignorePatterns": [
-    "dist/**"
-  ],
+  "ignorePatterns": ["dist/**"],
   "rules": {
     "for-direction": "error",
     "no-async-promise-executor": "error",

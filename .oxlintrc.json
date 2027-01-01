@@ -3,19 +3,13 @@
   "categories": {
     "correctness": "off"
   },
-  "plugins": [
-    "typescript"
-  ],
+  "plugins": ["typescript"],
   "env": {
     "builtin": true,
     "node": true,
     "jest": true
   },
-  "ignorePatterns": [
-    "dist/**",
-    "admin/**",
-    "coverage/**"
-  ],
+  "ignorePatterns": ["dist/**", "admin/**", "coverage/**"],
   "rules": {
     "no-var": "error",
     "prefer-const": "error",
@@ -51,9 +45,7 @@
   },
   "overrides": [
     {
-      "files": [
-        "**/*.{js,cjs,mjs}"
-      ],
+      "files": ["**/*.{js,cjs,mjs}"],
       "rules": {
         "typescript/no-require-imports": "off"
       }

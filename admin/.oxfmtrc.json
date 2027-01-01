@@ -3,7 +3,5 @@
   "printWidth": 80,
   "trailingComma": "all",
   "sortPackageJson": false,
-  "ignorePatterns": [
-    "dist/**"
-  ]
+  "ignorePatterns": ["dist/**"]
 }

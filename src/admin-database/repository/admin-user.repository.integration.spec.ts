@@ -27,7 +27,9 @@ localTests("AdminUserRepository name search", () => {
     });
     await client.connect();
     // A session-local table isolates fixtures from real users and disappears on disconnect.
-    await client.query("CREATE TEMP TABLE users (LIKE public.users INCLUDING ALL)");
+    await client.query(
+      "CREATE TEMP TABLE users (LIKE public.users INCLUDING ALL)",
+    );
     const db = drizzle(client);
     repository = new AdminUserRepository({ db } as unknown as DatabaseService);
     await db.insert(users).values(
@@ -72,7 +74,9 @@ localTests("AdminUserRepository name search", () => {
       request({ name: "민수", status: "withdrawn" }),
     );
     expect(withdrawn.map((user) => user.name)).toEqual(["박민수"]);
-    expect(await repository.count(request({ name: "민수", status: "all" }))).toBe(2);
+    expect(
+      await repository.count(request({ name: "민수", status: "all" })),
+    ).toBe(2);
   });
 
   it("matches English names without case sensitivity", async () => {

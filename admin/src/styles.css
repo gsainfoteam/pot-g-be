@@ -75,11 +75,7 @@ body {
   background: var(--light-grey);
   color: var(--dark);
   font-family:
-    "Pretendard",
-    -apple-system,
-    BlinkMacSystemFont,
-    "Segoe UI",
-    sans-serif;
+    "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
 .login-screen {

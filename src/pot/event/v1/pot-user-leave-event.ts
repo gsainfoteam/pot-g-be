@@ -16,9 +16,10 @@ export type PotUserLeaveEventV1Schema = {
   host_changed_to?: string; // 방장이 변경된 경우 변경된 방장 ID (dispatch 에 의해서만 생성됩니다.)
 };
 
-export class PotUserLeaveEventV1
-  implements PotEvent<PotUserLeaveEventV1Schema, PotEventUserLeaveV1Dto>
-{
+export class PotUserLeaveEventV1 implements PotEvent<
+  PotUserLeaveEventV1Schema,
+  PotEventUserLeaveV1Dto
+> {
   private constructor(
     potPk: string,
     timestamp: Date,

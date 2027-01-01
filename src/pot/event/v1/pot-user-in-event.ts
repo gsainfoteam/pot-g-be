@@ -13,9 +13,10 @@ export type PotUserInEventV1Schema = {
   userPk: string;
 };
 
-export class PotUserInEventV1
-  implements PotEvent<PotUserInEventV1Schema, PotEventUserInV1Dto>
-{
+export class PotUserInEventV1 implements PotEvent<
+  PotUserInEventV1Schema,
+  PotEventUserInV1Dto
+> {
   private constructor(
     potPk: string,
     timestamp: Date,

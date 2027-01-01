@@ -1,5 +1,5 @@
-const webpack = require('webpack');
-const path = require('path');
+const webpack = require("webpack");
+const path = require("path");
 
 /**
  * @param {webpack.Configuration} options
@@ -10,12 +10,12 @@ module.exports = function (options, webpackInstance) {
   return {
     ...options,
     entry: {
-      main: path.resolve(__dirname, 'src/main.ts'),
-      instrumentation: path.resolve(__dirname, 'src/instrumentation.mts'),
+      main: path.resolve(__dirname, "src/main.ts"),
+      instrumentation: path.resolve(__dirname, "src/instrumentation.mts"),
     },
     output: {
-      filename: '[name].js',
-      path: path.resolve(__dirname, 'dist','src'),
+      filename: "[name].js",
+      path: path.resolve(__dirname, "dist", "src"),
       clean: true,
     },
   };

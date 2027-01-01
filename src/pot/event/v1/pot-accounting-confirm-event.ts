@@ -20,10 +20,10 @@ export type PotAccountingConfirmEventV1Schema = {
 };
 
 // 송금 확인 이벤트
-export class PotAccountingConfirmEventV1
-  implements
-    PotEvent<PotAccountingConfirmEventV1Schema, PotEventAccountingConfirmV1Dto>
-{
+export class PotAccountingConfirmEventV1 implements PotEvent<
+  PotAccountingConfirmEventV1Schema,
+  PotEventAccountingConfirmV1Dto
+> {
   private constructor(
     potPk: string,
     timestamp: Date,
