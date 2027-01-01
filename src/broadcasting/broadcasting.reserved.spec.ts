@@ -24,17 +24,15 @@ describe("reserved notification failure reporting", () => {
       { findClientByUserId: jest.fn().mockReturnValue([]) } as any,
       fcm as any,
       {
-        findFcmTokensByUserFks: jest
-          .fn()
-          .mockResolvedValue([
-            {
-              userFk: "user",
-              devicePk: "device",
-              deviceId: "device",
-              fcmToken: "test-token",
-              chatPush: true,
-            },
-          ]),
+        findFcmTokensByUserFks: jest.fn().mockResolvedValue([
+          {
+            userFk: "user",
+            devicePk: "device",
+            deviceId: "device",
+            fcmToken: "test-token",
+            chatPush: true,
+          },
+        ]),
       } as any,
     );
     return { service, fcm };

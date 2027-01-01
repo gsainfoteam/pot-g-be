@@ -21,10 +21,10 @@ export type PotAccountingRequestEventV1Schema = {
   bankAccount: string; // 은행 계좌
 };
 
-export class PotAccountingRequestEventV1
-  implements
-    PotEvent<PotAccountingRequestEventV1Schema, PotEventAccountingRequestV1Dto>
-{
+export class PotAccountingRequestEventV1 implements PotEvent<
+  PotAccountingRequestEventV1Schema,
+  PotEventAccountingRequestV1Dto
+> {
   private constructor(
     potPk: string,
     timestamp: Date,

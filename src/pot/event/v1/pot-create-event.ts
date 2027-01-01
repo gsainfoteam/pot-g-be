@@ -20,9 +20,10 @@ export type PotCreateEventV1Schema = {
   updateAt: Date;
 };
 
-export class PotCreateEventV1
-  implements PotEvent<PotCreateEventV1Schema, PotEventCreateV1Dto>
-{
+export class PotCreateEventV1 implements PotEvent<
+  PotCreateEventV1Schema,
+  PotEventCreateV1Dto
+> {
   private constructor(
     potRoomPk: string,
     timestamp: Date,

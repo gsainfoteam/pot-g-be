@@ -3,10 +3,7 @@ import { eq } from "drizzle-orm";
 import { DatabaseService } from "@src/database/database.service";
 import { FofoChatMsgEntity } from "@src/database/entity/fofo-chat-msg.entity";
 import { TxType } from "@src/global/types/tx.types";
-import {
-  fofoChatMsg,
-  FofoChatStringType,
-} from "@drizzle-schema/fofo-chat-msg";
+import { fofoChatMsg, FofoChatStringType } from "@drizzle-schema/fofo-chat-msg";
 import { PotgDBError } from "@src/global/exceptions/potg-db.error";
 
 @Injectable()

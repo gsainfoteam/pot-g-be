@@ -4,7 +4,7 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 import { ConfigService } from "@nestjs/config";
 import { Trace } from "@gsainfoteam/nest-observability";
-import { instrumentDrizzleClient } from '@kubiks/otel-drizzle';
+import { instrumentDrizzleClient } from "@kubiks/otel-drizzle";
 @Trace()
 @Injectable()
 export class DatabaseService implements OnModuleInit, OnModuleDestroy {
@@ -12,14 +12,12 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
   private readonly pool: Pool;
   public readonly db: ReturnType<typeof drizzle>;
 
-  constructor(
-    private readonly configService: ConfigService,
-  ) {
+  constructor(private readonly configService: ConfigService) {
     this.pool = new Pool({
       connectionString: this.configService.get<string>("DATABASE_URL"),
     });
     this.db = drizzle(this.pool);
-     instrumentDrizzleClient(this.db);
+    instrumentDrizzleClient(this.db);
   }
 
   async onModuleInit() {

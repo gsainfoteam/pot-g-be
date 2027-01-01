@@ -17,10 +17,10 @@ export type PotDepartureConfirmEventV1Schema = {
   departureTime: Date;
 };
 
-export class PotDepartureConfirmEventV1
-  implements
-    PotEvent<PotDepartureConfirmEventV1Schema, PotEventDepartureConfirmV1Dto>
-{
+export class PotDepartureConfirmEventV1 implements PotEvent<
+  PotDepartureConfirmEventV1Schema,
+  PotEventDepartureConfirmV1Dto
+> {
   private constructor(
     potPk: string,
     timestamp: Date,

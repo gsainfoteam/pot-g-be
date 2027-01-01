@@ -16,9 +16,10 @@ export type PotPopoChatEventV1Schema = {
   formatArguments?: any; // 메시지 포맷팅에 사용되는 인자들
 };
 
-export class PotPopoChatEventV1
-  implements PotEvent<PotPopoChatEventV1Schema, PotEventPopoChatV1Dto>
-{
+export class PotPopoChatEventV1 implements PotEvent<
+  PotPopoChatEventV1Schema,
+  PotEventPopoChatV1Dto
+> {
   private constructor(
     potPk: string,
     timestamp: Date,

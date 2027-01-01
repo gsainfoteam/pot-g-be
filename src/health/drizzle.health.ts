@@ -1,12 +1,12 @@
-import { Injectable } from '@nestjs/common';
-import { HealthIndicatorService, HealthCheckAttempt } from '@nestjs/terminus';
-import { sql } from 'drizzle-orm';
-import { DatabaseService } from '@src/database/database.service';
+import { Injectable } from "@nestjs/common";
+import { HealthIndicatorService, HealthCheckAttempt } from "@nestjs/terminus";
+import { sql } from "drizzle-orm";
+import { DatabaseService } from "@src/database/database.service";
 
 @Injectable()
 export class DrizzleHealthIndicator {
   constructor(
-    private readonly healthIndicatorService: HealthIndicatorService
+    private readonly healthIndicatorService: HealthIndicatorService,
   ) {}
 
   pingCheck(key: string, drizzleService: DatabaseService): HealthCheckAttempt {
@@ -15,6 +15,6 @@ export class DrizzleHealthIndicator {
       .attempt(async () => {
         await drizzleService.db.execute(sql`SELECT 1`);
       })
-      .withTimeout(1000)
+      .withTimeout(1000);
   }
 }

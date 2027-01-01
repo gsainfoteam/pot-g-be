@@ -6,10 +6,7 @@ import { potRoom } from "@drizzle-schema/pot-room";
 import { and, asc, eq, gte, lte, not, sql } from "drizzle-orm";
 import { userPotRoom } from "@drizzle-schema/user-pot-room";
 import { users } from "@drizzle-schema/users";
-import {
-  potEvent,
-  PotEventStringType,
-} from "@drizzle-schema/pot-event";
+import { potEvent, PotEventStringType } from "@drizzle-schema/pot-event";
 import { Pot } from "@src/pot/model/pot";
 import { PotEventReducer } from "@src/pot/event/pot-event-reducer";
 import { PotEventFactory } from "@src/pot/event/pot-event";
@@ -17,16 +14,17 @@ import { PotgDBError } from "@src/global/exceptions/potg-db.error";
 
 @Injectable()
 export class PotRoomRepository {
-  constructor(
-    private readonly dbService: DatabaseService,
-  ) {}
+  constructor(private readonly dbService: DatabaseService) {}
 
   /*
   SELECT * FROM pot_room WHERE pk = $1 FOR UPDATE;
    */
   async lockByPk(pk: string, tx: TxType): Promise<PotRoomEntity | null> {
-    const [row] = await tx.select().from(potRoom)
-      .where(eq(potRoom.pk, pk)).for("update");
+    const [row] = await tx
+      .select()
+      .from(potRoom)
+      .where(eq(potRoom.pk, pk))
+      .for("update");
     return row ? this.resultToPotRoomEntity(row) : null;
   }
 
@@ -79,7 +77,6 @@ export class PotRoomRepository {
     starts_at?: Date,
     ends_at?: Date,
   ): Promise<PotRoomEntity[]> {
-    const startTime = Date.now();
     const results = await this.dbService.db
       .select({
         pk: potRoom.pk,
@@ -175,7 +172,6 @@ export class PotRoomRepository {
     userPk: string,
     chatEventType: PotEventStringType,
   ): Promise<PotRoomEntity[]> {
-    const startTime = Date.now();
     const results = await this.dbService.db
       .select({
         pk: potRoom.pk,

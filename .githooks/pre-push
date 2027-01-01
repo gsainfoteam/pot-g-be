@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 브랜치/태그 규칙(docs/branch-strategy.md)을 push 전에 검사한다. 서버 규칙(ruleset, CI)의 보조 수단이다.
+# 브랜치/태그 규칙(docs/branch-strategy.md)과 format·lint 를 push 전에 검사한다. 서버 규칙(ruleset, CI)의 보조 수단이다.
 # 설치: git config core.hooksPath .githooks
 set -u
 
@@ -64,15 +64,32 @@ check_tag() {
   esac
 }
 
+# shortcut: push 하는 커밋이 아니라 작업 폴더를 검사한다. 어긋나는 일이 잦으면 커밋 내용을 꺼내 검사한다.
+check_code() {
+  local root bin dir
+  root="$(git rev-parse --show-toplevel)"
+  [ -f "$root/.oxfmtrc.json" ] || return 0 # oxfmt 전환 전 브랜치
+  bin="$root/node_modules/.bin"
+  [ -x "$bin/oxfmt" ] && [ -x "$bin/oxlint" ] || { err "oxfmt/oxlint 가 없습니다. bun install 후 다시 push 하세요."; return; }
+  # admin 도 루트에 설치된 도구로 검사한다 (설정은 admin/ 의 것을 사용)
+  for dir in "$root" "$root/admin"; do
+    (cd "$dir" && "$bin/oxfmt" --check </dev/null >&2) || err "format 검사 실패: $dir 에서 bun run format 실행 후 커밋하세요."
+    (cd "$dir" && "$bin/oxlint" --disable-nested-config </dev/null >&2) || err "lint 검사 실패: $dir 에서 bun run lint 로 확인하세요."
+  done
+}
+
+code=0
 while read -r _local_ref local_sha remote_ref _remote_sha; do
   [ "$local_sha" = "$ZERO" ] && continue # 삭제는 검사하지 않는다
   case "$remote_ref" in
-    refs/heads/*) check_branch "${remote_ref#refs/heads/}" "$local_sha" ;;
+    refs/heads/*) code=1; check_branch "${remote_ref#refs/heads/}" "$local_sha" ;;
     refs/tags/*) check_tag "${remote_ref#refs/tags/}" "$local_sha" ;;
   esac
 done
 
+[ "$code" -eq 1 ] && check_code
+
 if [ "$fail" -ne 0 ]; then
-  echo "pre-push: push 를 중단했습니다. 규칙은 docs/branch-strategy.md 를 확인하세요." >&2
+  echo "pre-push: push 를 중단했습니다. 위 메시지를 확인하세요. 브랜치·태그 규칙은 docs/branch-strategy.md 에 있습니다." >&2
   exit 1
 fi

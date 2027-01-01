@@ -8,9 +8,10 @@ export type PotArchiveEventV1Schema = {
   potRoomPk: string;
 };
 
-export class PotArchiveEventV1
-  implements PotEvent<PotArchiveEventV1Schema, PotEventArchiveV1Dto>
-{
+export class PotArchiveEventV1 implements PotEvent<
+  PotArchiveEventV1Schema,
+  PotEventArchiveV1Dto
+> {
   private constructor(
     potPk: string,
     timestamp: Date,
