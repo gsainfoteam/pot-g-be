@@ -133,6 +133,14 @@ WHERE delay_check_enabled;
 bun run db:seed-admin -- <email>@gm.gist.ac.kr superadmin
 ```
 
+### 브랜치 전략
+
+브랜치, 태그, 배포 규칙은 [`docs/branch-strategy.md`](docs/branch-strategy.md)를 따릅니다. 저장소를 받은 뒤 한 번 실행하세요. 규칙에 어긋나는 push를 막는 훅이 켜집니다.
+
+```bash
+git config core.hooksPath .githooks
+```
+
 ### DB 스키마 문서
 
 [`docs/schema/`](docs/schema/README.md)는 [tbls](https://github.com/k1LoW/tbls)로 생성한 테이블 문서와 ER 다이어그램입니다. 직접 고치지 마세요. 스키마를 바꾸면 다시 생성해 함께 커밋합니다. 테이블 · 컬럼 설명은 `.tbls.yml`에 있습니다.
