@@ -1,9 +1,11 @@
 import { WsBaseDto } from "@src/websocket/dto/ws.base.dto";
 import { sendWsBaseDtoToClient } from "@src/websocket/websocket.utils";
 import type WebSocket from "ws";
+import { Logger } from "@nestjs/common";
 import { WsException } from "@nestjs/websockets";
 
 export class PotgWsClient {
+  private readonly logger = new Logger(PotgWsClient.name);
   private readonly wsClient: WebSocket;
   private isAuthorized: boolean;
   private needAuthorizationUntil: Date | null;
@@ -158,8 +160,25 @@ export class PotgWsClient {
   }
 
   async waitForAllTasks() {
-    for (const task of this.queuedTasks) {
-      await task();
+    const tasksToRun = [...this.queuedTasks];
+    this.queuedTasks = [];
+
+    let hasError = false;
+    let firstError: unknown;
+    for (const task of tasksToRun) {
+      try {
+        await task();
+      } catch (error) {
+        if (hasError) {
+          this.logger.error("Additional queued WebSocket task failed", error);
+        } else {
+          hasError = true;
+          firstError = error;
+        }
+      }
+    }
+    if (hasError) {
+      throw firstError;
     }
   }
 
