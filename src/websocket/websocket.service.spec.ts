@@ -39,7 +39,7 @@ describe("WebsocketService", () => {
     type: "send_chat",
     request_id: "chat-1",
     body: { pot_pk: "pot", message: "hi" },
-  } as never;
+  };
 
   beforeEach(() => jest.useFakeTimers());
   afterEach(() => jest.useRealTimers());
@@ -119,6 +119,39 @@ describe("WebsocketService", () => {
     expect(sent().at(-1).type).toBe("request_authorization");
   });
 
+  it("saves each queued chat once across re-authorization", async () => {
+    const { service, gateway, auth, pots } = setup();
+    const { ws, sent } = connect(service);
+    const firstRequestId = sent()[0].request_id;
+    auth.validateAccessToken.mockResolvedValueOnce({
+      userId: "user",
+      devicePk: "device",
+      validUntil: addMinutes(new Date(), 1),
+    });
+
+    await gateway.sendChat(ws, chat);
+    expect(pots.saveChat).not.toHaveBeenCalled();
+    await service.authorization(ws, authorize(firstRequestId));
+    expect(pots.saveChat).toHaveBeenCalledTimes(1);
+
+    jest.advanceTimersByTime(60_000);
+    await gateway.sendChat(ws, {
+      type: "send_chat",
+      request_id: "chat-2",
+      body: { pot_pk: "pot", message: "hello again" },
+    });
+    expect(pots.saveChat).toHaveBeenCalledTimes(1);
+    const secondRequest = sent().at(-1);
+    expect(secondRequest.type).toBe("request_authorization");
+    expect(secondRequest.request_id).not.toBe(firstRequestId);
+
+    await service.authorization(ws, authorize(secondRequest.request_id));
+    expect(pots.saveChat.mock.calls).toEqual([
+      [{ potRoomPk: "pot", message: "hi" }, "user", "Kim"],
+      [{ potRoomPk: "pot", message: "hello again" }, "user", "Kim"],
+    ]);
+  });
+
   it("refuses a late authorization", async () => {
     const { service } = setup();
     const { ws, sent } = connect(service);
@@ -142,15 +175,20 @@ describe("WebsocketService", () => {
   });
 
   it("records an ack for a message it actually sent", async () => {
-    const { service, gateway } = setup();
+    const { service, gateway, pots } = setup();
     const { ws, sent } = connect(service);
     const ack = { type: "pot_event_receive_res", request_id: "ev" } as never;
 
     await gateway.potEventReceiveAck(ws, ack);
+    await gateway.sendChat(ws, chat);
+    expect(pots.saveChat).not.toHaveBeenCalled();
     // The ack waited for authorization and names a message nobody sent.
     await expect(
       service.authorization(ws, authorize(sent()[0].request_id)),
     ).rejects.toThrow("Unknown message");
+    expect(pots.saveChat.mock.calls).toEqual([
+      [{ potRoomPk: "pot", message: "hi" }, "user", "Kim"],
+    ]);
     const [client] = service.findClientByUserId("user");
     expect(
       client.findAckMessage("ev", "pot_event_receive_res"),
