@@ -1,73 +1,57 @@
-import { Test, TestingModule } from "@nestjs/testing";
-import { JwtModule, JwtService } from "@nestjs/jwt";
-import { ConfigModule } from "@nestjs/config";
-import { ManagerAuthService } from "@src/auth/manager-auth.service";
-import { KeyPairService } from "@src/keypair/key-pair.service";
-import { KeyPairModule } from "@src/keypair/key-pair.module";
-import { DatabaseModule } from "@src/database/database.module";
-import { AdminDatabaseModule } from "@src/admin-database/admin-database.module";
-import { InfoteamIdpModule } from "@lib/infoteam-idp";
+import { generateKeyPairSync } from "node:crypto";
+import { ForbiddenException } from "@nestjs/common";
+import { JwtService } from "@nestjs/jwt";
 import { AdminAccountRole } from "@src/admin-database/entity/admin-account.entity";
+import { mock } from "../../test/support/mock";
+import { ManagerAuthService } from "./manager-auth.service";
 
 describe("ManagerAuthService", () => {
-  let service: ManagerAuthService;
-  let jwtService: JwtService;
-  let keyPairService: KeyPairService;
-  let module: TestingModule;
-
-  beforeAll(async () => {
-    module = await Test.createTestingModule({
-      imports: [
-        ConfigModule.forRoot({
-          isGlobal: true,
-          envFilePath: ".env",
-        }),
-        JwtModule.register({}),
-        KeyPairModule,
-        DatabaseModule,
-        AdminDatabaseModule,
-        InfoteamIdpModule,
-      ],
-      providers: [ManagerAuthService],
-    }).compile();
-
-    service = module.get<ManagerAuthService>(ManagerAuthService);
-    jwtService = module.get<JwtService>(JwtService);
-    keyPairService = module.get<KeyPairService>(KeyPairService);
+  const keys = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    publicKeyEncoding: { type: "spki", format: "pem" },
+    privateKeyEncoding: { type: "pkcs8", format: "pem" },
   });
+  const jwt = new JwtService();
 
-  afterAll(async () => {
-    await module.close();
-  });
-
-  it("should create and verify JWT token", async () => {
-    // Arrange
-    const email = "manager@gm.gist.ac.kr";
-
-    // Act - Generate token
-    const result = await service.createNewJwtToken(
-      email,
-      AdminAccountRole.superadmin,
-    );
-
-    // Print generated token
-    console.log("\n=== Generated JWT Token ===");
-    console.log(result.accessToken);
-    console.log("===========================\n");
-
-    // Assert - Token is created
-    expect(result).toBeDefined();
-    expect(result.accessToken).toBeDefined();
-
-    // Act - Verify token with jwtService
-    const { publicKey } = await keyPairService.getKeyPair();
-    const payload = jwtService.verify(result.accessToken, {
-      publicKey: publicKey,
-      algorithms: ["RS256"],
+  function setup(account: { role: AdminAccountRole } | null = null) {
+    const keyPair = mock<any>();
+    keyPair.getKeyPair.mockResolvedValue(keys);
+    const idp = mock<any>();
+    idp.exchangeAuthorizationCode.mockResolvedValue("idp-token");
+    idp.validateAccessToken.mockResolvedValue({
+      email: " Manager@gm.gist.ac.kr ",
     });
+    const accounts = mock<any>();
+    accounts.findByEmail.mockResolvedValue(account);
+    return {
+      service: new ManagerAuthService(jwt, keyPair, idp, accounts),
+      accounts,
+    };
+  }
 
-    // Assert - Payload is correct
-    expect(payload.email).toBe(email);
-    expect(payload.iss).toBe("PotG-Manager");
+  const verify = (token: string) =>
+    jwt.verify(token, { publicKey: keys.publicKey, algorithms: ["RS256"] });
+
+  it("signs a token with the account's current role", async () => {
+    const { service, accounts } = setup({ role: AdminAccountRole.superadmin });
+    const { accessToken } = await service.login("code", "uri", "verifier");
+    expect(accounts.findByEmail).toHaveBeenCalledWith("manager@gm.gist.ac.kr");
+    expect(verify(accessToken)).toMatchObject({
+      email: "manager@gm.gist.ac.kr",
+      role: AdminAccountRole.superadmin,
+      iss: "PotG-Manager",
+    });
+  });
+
+  it("refuses an email that is not registered", async () => {
+    await expect(
+      setup().service.login("code", "uri", "verifier"),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it("refuses a non-GIST email", async () => {
+    await expect(
+      setup().service.createNewJwtToken("a@gmail.com", AdminAccountRole.admin),
+    ).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
