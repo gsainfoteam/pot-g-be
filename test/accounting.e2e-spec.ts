@@ -5,6 +5,9 @@ import {
   readTogether,
   UNKNOWN,
 } from "./support/fixtures";
+import { userBank } from "@drizzle-schema/user-bank";
+import { eq } from "drizzle-orm";
+import { DatabaseService } from "@src/database/database.service";
 import { PotEventRepository } from "@src/database/repository/pot-event.repository";
 
 describe("accounting edge cases", () => {
@@ -111,6 +114,65 @@ describe("accounting edge cases", () => {
     const info = await ctx.call("get", `/api/v1/pot/${id}/info`, 200, a.token);
     expect(info.accounting_info.accounting_results).toEqual([
       { user_pk: b.id, accounting_done: false },
+    ]);
+  });
+
+  const savedAccounts = (user: E2eUser) =>
+    ctx.app
+      .get(DatabaseService)
+      .db.select({ bankFk: userBank.bankFk, account: userBank.account })
+      .from(userBank)
+      .where(eq(userBank.userFk, user.id));
+
+  it.each([
+    ["the same bank", 0],
+    ["another bank", 1],
+  ])("replaces the saved account when a request saves %s", async (_, index) => {
+    const banks = await ctx.call(
+      "get",
+      "/api/v1/accounting/bank",
+      200,
+      a.token,
+    );
+    await post(a, "accounting/me", { bank_pk: bankPk, account: "11111" });
+    const id = await departed([b]);
+
+    const res = await post(
+      a,
+      `accounting/pot/${id}/request`,
+      request([b], {
+        account_info: {
+          use_exist_info: false,
+          need_set: true,
+          bank_pk: banks[index].id,
+          account: "22222",
+        },
+      }),
+    );
+
+    expect(res.result).toBe("OK");
+    expect(await savedAccounts(a)).toEqual([
+      { bankFk: banks[index].id, account: "22222" },
+    ]);
+  });
+
+  it("collapses accounts already duplicated into the newly saved one", async () => {
+    const banks = await ctx.call(
+      "get",
+      "/api/v1/accounting/bank",
+      200,
+      a.token,
+    );
+    await post(c, "accounting/me", { bank_pk: banks[0].id, account: "11111" });
+    await ctx.app
+      .get(DatabaseService)
+      .db.insert(userBank)
+      .values({ userFk: c.id, bankFk: banks[1].id, account: "22222" });
+
+    await post(c, "accounting/me", { bank_pk: banks[1].id, account: "33333" });
+
+    expect(await savedAccounts(c)).toEqual([
+      { bankFk: banks[1].id, account: "33333" },
     ]);
   });
 

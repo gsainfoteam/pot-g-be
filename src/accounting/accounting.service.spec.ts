@@ -135,6 +135,21 @@ describe("AccountingService", () => {
       expect(fofo.asyncDeleteFofoChatReservation).toHaveBeenCalled();
     });
 
+    it("overwrites the saved account instead of adding one", async () => {
+      const { service, userBank } = await setup();
+      userBank.findByUserPk.mockResolvedValue({
+        userFk: "host",
+        bankFk: "old",
+        account: "999999",
+      });
+      await service.requestAccounting("pot-1", request(), ctx());
+      expect(userBank.update).toHaveBeenCalledWith(
+        expect.objectContaining({ bankFk: "bank-1", account: "123456" }),
+        expect.anything(),
+      );
+      expect(userBank.insert).not.toHaveBeenCalled();
+    });
+
     it("uses the saved account", async () => {
       const { service, userBank, potEvent } = await setup();
       userBank.findByUserPk.mockResolvedValue({

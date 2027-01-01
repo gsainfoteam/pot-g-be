@@ -133,9 +133,9 @@ export class AccountingService implements OnModuleInit {
     }
 
     // 사용자 정산 계좌 설정 여부 확인
-    let userBank: UserBankEntity = await this.userBankRepository.findByUserPk(
-      userCtx.userId,
-    );
+    const savedBank: UserBankEntity | null =
+      await this.userBankRepository.findByUserPk(userCtx.userId);
+    let userBank: UserBankEntity = savedBank;
     if (!userBank && req.account_info.use_exist_info) {
       return BaseResultDto.AccountInfoNotSet;
     }
@@ -202,7 +202,11 @@ export class AccountingService implements OnModuleInit {
 
     await this.dbService.db.transaction(async (tx: TxType) => {
       if (req.account_info.need_set) {
-        await this.userBankRepository.insert(userBank, tx);
+        if (savedBank) {
+          await this.userBankRepository.update(userBank, tx);
+        } else {
+          await this.userBankRepository.insert(userBank, tx);
+        }
       }
       await this.potEventRepository.saveEvent(potAccountingRequestEvent, tx);
     });
