@@ -190,6 +190,13 @@
       "when": 1798250804772,
       "tag": "0026_route_delay_check_enabled",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1798814050623,
+      "tag": "0027_admin_audit_log",
+      "breakpoints": true
     }
   ]
 }
