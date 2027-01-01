@@ -1,41 +1,26 @@
 import { Injectable, InternalServerErrorException } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
 import { addMinutes } from "date-fns";
 import { FofoChatMsgRepository } from "@src/database/repository/fofo-chat-msg.repository";
 import { FofoChatReservationRepository } from "@src/database/repository/fofo-chat-reservation.repository";
-import { RouteService } from "@src/discovery/route.service";
+import { RouteRepository } from "@src/database/repository/route.repository";
 import { TxType } from "@src/global/types/tx.types";
 import { Pot } from "@src/pot/model/pot";
 
 @Injectable()
 export class DelayCheckService {
-  private readonly targetRouteIds: Set<string>;
-
   constructor(
-    configService: ConfigService,
     private readonly fofoChatMsgRepository: FofoChatMsgRepository,
     private readonly reservationRepository: FofoChatReservationRepository,
-    private readonly routeService: RouteService,
-  ) {
-    const configuredRouteIds =
-      configService.get<string>("DELAY_CHECK_ROUTE_IDS") ?? "";
-
-    this.targetRouteIds = new Set(
-      configuredRouteIds
-        .split(",")
-        .map((routeId) => routeId.trim())
-        .filter(Boolean),
-    );
-  }
+    private readonly routeRepository: RouteRepository,
+  ) {}
 
   async reserveIfEligible(pot: Pot, departureTime: Date, tx: TxType) {
-    if (!this.targetRouteIds.has(pot.routePk)) {
+    const route = await this.routeRepository.findByPk(pot.routePk, tx);
+    if (!route?.delayCheckEnabled) {
       return;
     }
 
-    const route = this.routeService.getRouteById(pot.routePk);
-
-    if (!route?.fromStop) {
+    if (!route.fromStop) {
       throw new InternalServerErrorException(
         "Delay check departure stop was not found",
       );

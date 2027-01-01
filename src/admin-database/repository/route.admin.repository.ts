@@ -7,6 +7,13 @@ import { route } from "@drizzle-schema/route";
 import { PotgDBError } from "@src/global/exceptions/potg-db.error";
 import { TxType } from "@src/global/types/tx.types";
 
+export type RouteUpdate = Partial<
+  Pick<
+    RouteEntity,
+    "shortNameKor" | "shortNameEng" | "isDeleted" | "delayCheckEnabled"
+  >
+>;
+
 @Injectable()
 export class RouteAdminRepository {
   constructor(private readonly dbService: DatabaseService) {}
@@ -27,65 +34,24 @@ export class RouteAdminRepository {
       throw new PotgDBError("Failed to insert route");
     }
 
-    return {
-      pk: result[0].pk,
-      fromStopFk: result[0].fromStopFk,
-      toStopFk: result[0].toStopFk,
-      shortNameKor: result[0].shortNameKor,
-      shortNameEng: result[0].shortNameEng,
-      isDeleted: result[0].isDeleted,
-    };
+    return result[0];
   }
 
-  async updateName(routeEntity: RouteEntity, tx: TxType): Promise<RouteEntity> {
-    const result = await tx
-      .update(route)
-      .set({
-        shortNameKor: routeEntity.shortNameKor,
-        shortNameEng: routeEntity.shortNameEng,
-        updatedAt: new Date(),
-      })
-      .where(eq(route.pk, routeEntity.pk))
-      .returning();
-
-    if (result.length === 0) {
-      throw new PotgDBError("Failed to update route");
-    }
-
-    return {
-      pk: result[0].pk,
-      fromStopFk: result[0].fromStopFk,
-      toStopFk: result[0].toStopFk,
-      shortNameKor: result[0].shortNameKor,
-      shortNameEng: result[0].shortNameEng,
-      isDeleted: result[0].isDeleted,
-    };
-  }
-
-  async updateIsDeleted(
-    routeEntity: RouteEntity,
+  async update(
+    pk: string,
+    changes: RouteUpdate,
     tx: TxType,
   ): Promise<RouteEntity> {
-    const result = await tx
+    const [updated] = await tx
       .update(route)
-      .set({
-        isDeleted: routeEntity.isDeleted,
-        updatedAt: new Date(),
-      })
-      .where(eq(route.pk, routeEntity.pk))
+      .set({ ...changes, updatedAt: new Date() })
+      .where(eq(route.pk, pk))
       .returning();
 
-    if (result.length === 0) {
+    if (!updated) {
       throw new PotgDBError("Failed to update route");
     }
 
-    return {
-      pk: result[0].pk,
-      fromStopFk: result[0].fromStopFk,
-      toStopFk: result[0].toStopFk,
-      shortNameKor: result[0].shortNameKor,
-      shortNameEng: result[0].shortNameEng,
-      isDeleted: result[0].isDeleted,
-    };
+    return updated;
   }
 }
