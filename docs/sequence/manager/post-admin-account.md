@@ -9,6 +9,7 @@ sequenceDiagram
   participant Guard as ManagerGuard
   participant +
   participant SuperAdminGuard
+  participant Audit as AuditInterceptor
   participant Pipe as ValidationPipe
   participant Controller as AdminAccountController
   participant AdminAccountService
@@ -17,7 +18,8 @@ sequenceDiagram
 
   Client->>Guard: POST /api/manager/v1/admin-account
   Note over Client,Guard: ref: ManagerGuard + SuperAdminGuard — flow/manager-guards.md<br/>401 (토큰 오류) / 403 Superadmin privilege is required.
-  Guard->>Pipe: 요청 검증
+  Guard->>Audit: 가드 통과
+  Audit->>Pipe: 요청 검증
   alt 검증 실패 (email 형식, role enum)
     Pipe--xClient: 400 (class-validator 메시지)
   end
@@ -35,5 +37,8 @@ sequenceDiagram
     Note over AdminAccountService,PostgreSQL: transaction (DatabaseService.db.transaction)
     AdminAccountService->>PostgreSQL: INSERT admin_account (role 기본 admin)
   end
-  AdminAccountService-->>Client: 201 등록된 계정
+  AdminAccountService-->>Audit: 등록된 계정
+  Audit->>PostgreSQL: INSERT admin_audit_log (admin_create, success, 응답과 생성된 계정 pk)
+  Audit-->>Client: 201 등록된 계정
+  Note over Audit,PostgreSQL: 검증·처리 예외는 failure로 기록한 뒤 원래 오류를 전달. 기록 실패 시 요청 결과는 그대로 전달
 ```

@@ -9,6 +9,7 @@ sequenceDiagram
   participant Guard as ManagerGuard
   participant +
   participant SuperAdminGuard
+  participant Audit as AuditInterceptor
   participant Pipe as ValidationPipe
   participant Controller as AdminAccountController
   participant AdminAccountService
@@ -17,7 +18,9 @@ sequenceDiagram
 
   Client->>Guard: DELETE /api/manager/v1/admin-account/:pk
   Note over Client,Guard: ref: ManagerGuard + SuperAdminGuard — flow/manager-guards.md<br/>401 (토큰 오류) / 403 Superadmin privilege is required.
-  Guard->>Pipe: 요청 검증
+  Guard->>Audit: 가드 통과
+  Audit->>PostgreSQL: 변경 전 대상 조회
+  Audit->>Pipe: 요청 검증
   alt 검증 실패 (pk UUID)
     Pipe--xClient: 400 (Validation failed (uuid is expected))
   end
@@ -39,5 +42,8 @@ sequenceDiagram
       AdminAccountService--xClient: 403 Superadmin accounts cannot be removed. Demote to admin first.
     end
   end
-  AdminAccountService-->>Client: 200 {result: OK}
+  AdminAccountService-->>Audit: {result: OK}
+  Audit->>PostgreSQL: INSERT admin_audit_log (admin_delete, success, 삭제 전 계정 스냅샷)
+  Audit-->>Client: 200 {result: OK}
+  Note over Audit,PostgreSQL: 검증·처리 예외는 failure로 기록한 뒤 원래 오류를 전달. 기록 실패 시 요청 결과는 그대로 전달
 ```

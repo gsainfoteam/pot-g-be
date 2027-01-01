@@ -7,6 +7,7 @@ sequenceDiagram
   autonumber
   actor Client
   participant Guard as ManagerGuard
+  participant Audit as AuditInterceptor
   participant Pipe as ValidationPipe
   participant Controller as AdminRouteController
   participant AdminRouteService
@@ -17,7 +18,8 @@ sequenceDiagram
 
   Client->>Guard: POST /api/manager/v1/route
   Note over Client,Guard: ref: ManagerGuard — flow/manager-guards.md<br/>401 Token expired / Invalid token / Token not active / Authentication failed
-  Guard->>Pipe: 요청 검증
+  Guard->>Audit: 가드 통과
+  Audit->>Pipe: 요청 검증
   alt 검증 실패 (정류장 pk UUID, 이름 4개 1~64자)
     Pipe--xClient: 400 (class-validator 메시지)
   end
@@ -38,5 +40,8 @@ sequenceDiagram
   end
   AdminRouteService->>RouteService: cacheData()
   RouteService->>PostgreSQL: SELECT stops, route
-  AdminRouteService-->>Client: 201 [정방향, 역방향]
+  AdminRouteService-->>Audit: [정방향, 역방향]
+  Audit->>PostgreSQL: INSERT admin_audit_log (route_create, success, 생성한 두 노선의 응답과 첫 노선 pk)
+  Audit-->>Client: 201 [정방향, 역방향]
+  Note over Audit,PostgreSQL: 검증·처리 예외는 failure로 기록한 뒤 원래 오류를 전달. 기록 실패 시 요청 결과는 그대로 전달
 ```
