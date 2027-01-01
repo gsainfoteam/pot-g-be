@@ -76,3 +76,38 @@ describe("AdminUserService.listPots", () => {
     });
   });
 });
+
+describe("AdminUserService list and detail", () => {
+  const user = {
+    pk: "u",
+    idpSub: "sub",
+    name: "",
+    email: "",
+    isDeleted: false,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  const repository = {
+    findByPk: jest.fn().mockResolvedValue(user),
+    findDevices: jest.fn().mockResolvedValue([]),
+    findAll: jest.fn().mockResolvedValue([user]),
+    count: jest.fn().mockResolvedValue(1),
+  };
+  const service = new AdminUserService(
+    repository as unknown as AdminUserRepository,
+  );
+
+  it("shows blank names and emails as null", async () => {
+    await expect(service.getDetail("u")).resolves.toMatchObject({
+      name: null,
+      email: null,
+      devices: [],
+    });
+    await expect(
+      service.list({ page: 0, size: 10 } as never),
+    ).resolves.toMatchObject({
+      total: 1,
+      items: [{ pk: "u", name: null, email: null }],
+    });
+  });
+});
