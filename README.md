@@ -184,3 +184,15 @@ cd ..
 ```bash
 bun run start:dev
 ```
+
+### e2e 테스트
+
+일회용 Postgres 에 AppModule 을 띄워 API 흐름을 검증합니다. IdP · FCM · Slack 은 가짜로 바꾸며 `.env` 는 읽지 않습니다.
+
+```bash
+docker run -d --name potg-e2e-db -e POSTGRES_PASSWORD=password -e POSTGRES_DB=potg_e2e -p 127.0.0.1:55433:5432 postgres:17
+DATABASE_URL=postgresql://postgres:password@localhost:55433/potg_e2e bun run db:migrate
+bun run test:e2e
+```
+
+다른 DB 를 쓰려면 `E2E_DATABASE_URL` 을 지정합니다. 테이블을 비우므로 localhost 의 `_e2e` 로 끝나는 DB 만 허용합니다.

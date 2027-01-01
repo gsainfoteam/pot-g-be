@@ -85,3 +85,48 @@ jobs:
 
       - name: Test
         run: bun run test
+
+  e2e:
+    runs-on: ubuntu-latest
+
+    # e2e 전용 일회용 Postgres (test/setup-env.ts 가 *_e2e 로컬 DB 만 허용)
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: potg_e2e
+        ports:
+          - 55433:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d potg_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - name: Install
+        run: bun install --frozen-lockfile
+        env:
+          NPM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Apply migrations
+        run: bun run db:migrate
+        env:
+          DATABASE_URL: postgresql://postgres:password@localhost:55433/potg_e2e
+
+      - name: E2E test
+        run: bun run test:e2e
