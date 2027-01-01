@@ -191,8 +191,12 @@ bun run start:dev
 
 ```bash
 docker run -d --name potg-e2e-db -e POSTGRES_PASSWORD=password -e POSTGRES_DB=potg_e2e -p 127.0.0.1:55433:5432 postgres:17
-DATABASE_URL=postgresql://postgres:password@localhost:55433/potg_e2e bun run db:migrate
-bun run test:e2e
+timeout=30
+until docker exec potg-e2e-db pg_isready -h 127.0.0.1 -U postgres -d potg_e2e; do
+  ((timeout--)) || break
+  sleep 1
+done
+DATABASE_URL=postgresql://postgres:password@localhost:55433/potg_e2e bun run db:migrate && bun run test:e2e
 ```
 
 다른 DB 를 쓰려면 `E2E_DATABASE_URL` 을 지정합니다. 테이블을 비우므로 localhost 의 `_e2e` 로 끝나는 DB 만 허용합니다.

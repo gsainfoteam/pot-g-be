@@ -115,7 +115,12 @@ describe("websocket chat", () => {
     client.send("send_chat", "r3", chat("early"));
     client.send("authorization", auth.request_id, { authorization: a.token });
 
-    await client.next("send_chat_res", (m) => m.request_id === "r3");
+    const sent = await client.next(
+      "send_chat_res",
+      (m) => m.request_id === "r3",
+    );
+    expect(sent.body).toEqual({ response_code: 200, result: "OK" });
+    await client.next("pot_event_receive", isChat("early"));
     await client.close();
   });
 
@@ -185,10 +190,16 @@ describe("websocket chat", () => {
       user_id: guest.id,
     });
     say("k2", "after-kick");
-    await sender.next("send_chat_res", (m) => m.request_id === "k2");
+    const sent = await sender.next(
+      "send_chat_res",
+      (m) => m.request_id === "k2",
+    );
+    expect(sent.body).toEqual({ response_code: 200, result: "OK" });
+    await sender.next("pot_event_receive", isChat("after-kick"));
     await new Promise((resolve) => setTimeout(resolve, 300));
 
-    expect(phone.messages.filter(isChat("after-kick"))).toEqual([]);
+    for (const client of [phone, tablet])
+      expect(client.messages.filter(isChat("after-kick"))).toEqual([]);
     await Promise.all([sender, phone, tablet].map((client) => client.close()));
   });
 

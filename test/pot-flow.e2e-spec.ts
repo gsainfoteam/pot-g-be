@@ -196,7 +196,12 @@ describe("pot flow: create, join, leave, confirm departure, accounting", () => {
     const last = (await ctx.get(`/api/v1/pot/${potPk}/events?limit=2`, b))
       .events;
     expect(all[0].event_type).toBe("create_v1");
-    expect(last).toEqual(all.slice(-2));
+    // 정렬 기준이 timestamp 뿐이라, 시각이 같은 이벤트는 순서를 비교하지 않음
+    const times = (events: { timestamp: string }[]) =>
+      events.map((e) => e.timestamp);
+    expect(times(all.slice(-2))).not.toContain(undefined);
+    expect(times(last)).toEqual(times(all.slice(-2)));
+    for (const event of last) expect(all).toContainEqual(event);
 
     expect((await ctx.post(`/api/v1/pot/${potPk}/out`, c)).result).toBe("OK");
     expect((await ctx.post(`/api/v1/pot/${potPk}/out`, b)).result).toBe("OK");
