@@ -119,6 +119,7 @@ erDiagram
   varchar_64_ short_name_kor
   varchar_64_ short_name_eng
   boolean is_deleted
+  boolean delay_check_enabled
 }
 ```
 

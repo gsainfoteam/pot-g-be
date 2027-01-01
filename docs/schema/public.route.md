@@ -16,6 +16,7 @@
 | short_name_kor | varchar(64) |  | false |  |  |  |
 | short_name_eng | varchar(64) |  | false |  |  |  |
 | is_deleted | boolean | false | false |  |  | true면 앱의 노선 목록에서 숨김 |
+| delay_check_enabled | boolean | false | false |  |  | true면 이 노선의 팟에 지연 확인 알림을 예약 |
 
 ## Constraints
 
@@ -51,6 +52,7 @@ erDiagram
   varchar_64_ short_name_kor
   varchar_64_ short_name_eng
   boolean is_deleted
+  boolean delay_check_enabled
 }
 "public.pot_room" {
   uuid *pk

@@ -22,7 +22,7 @@ FK는 모두 `ON DELETE NO ACTION`입니다.
 | [public.users](public.users.md) | 7 | 앱 유저 | BASE TABLE |
 | [public.pot_room](public.pot_room.md) | 11 | 팟 | BASE TABLE |
 | [public.fofo_chat_msg](public.fofo_chat_msg.md) | 7 | 포포(자동 안내) 메시지 종류별 문구와 발송 정책. 어드민에서 수정 | BASE TABLE |
-| [public.route](public.route.md) | 8 | 출발 · 도착 정류장으로 이루어진 노선. 어드민에서 추가 · 수정 | BASE TABLE |
+| [public.route](public.route.md) | 9 | 출발 · 도착 정류장으로 이루어진 노선. 어드민에서 추가 · 수정 | BASE TABLE |
 | [public.user_alarm_setting](public.user_alarm_setting.md) | 8 | 기기별 푸시 알림 설정 | BASE TABLE |
 | [public.fofo_chat_reservation](public.fofo_chat_reservation.md) | 7 | 예약된 포포 메시지. 발송하거나 취소하면 삭제 | BASE TABLE |
 | [public.bank](public.bank.md) | 5 | 은행 · 증권사 기준 데이터 (마이그레이션으로 입력) | BASE TABLE |
@@ -134,6 +134,7 @@ erDiagram
   varchar_64_ short_name_kor
   varchar_64_ short_name_eng
   boolean is_deleted
+  boolean delay_check_enabled
 }
 "public.user_alarm_setting" {
   uuid *pk

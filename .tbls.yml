@@ -77,6 +77,7 @@ comments:
     tableComment: 출발 · 도착 정류장으로 이루어진 노선. 어드민에서 추가 · 수정
     columnComments:
       is_deleted: true면 앱의 노선 목록에서 숨김
+      delay_check_enabled: true면 이 노선의 팟에 지연 확인 알림을 예약
   - table: pot_room
     tableComment: 팟
     columnComments:
