@@ -18,8 +18,8 @@ export class LoginResponseDto {
    */
   access_token: string;
   /**
-   * PotG refresh token(30일)
-   * @example eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...
+   * PotG refresh token(30일). 불투명한 문자열이므로 디코딩하지 마세요
+   * @example 3f9a1c0e7b2d4856a1f0c9e8d7b6a5948372615049382716a0b1c2d3e4f5a6b7
    */
   refresh_token: string;
 }

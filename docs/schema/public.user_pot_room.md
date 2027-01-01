@@ -2,7 +2,7 @@
 
 ## Description
 
-팟에 참여 중인 유저
+팟 참여 행. 퇴장 · 강퇴하면 삭제하고, 해산하면 is_archived = true 로 남김
 
 ## Columns
 

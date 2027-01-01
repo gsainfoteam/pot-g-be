@@ -49,11 +49,12 @@ if [ -z "${DATABASE_URL:-}" ]; then
   exit 1
 fi
 
-# tbls 의 Postgres 드라이버는 기본으로 SSL 을 요구함
+# tbls 의 Postgres 드라이버는 기본으로 SSL 을 요구함. 로컬 주소에서만 끔
 case "$DATABASE_URL" in
   *sslmode=*) TBLS_DSN="$DATABASE_URL" ;;
-  *\?*) TBLS_DSN="${DATABASE_URL}&sslmode=disable" ;;
-  *) TBLS_DSN="${DATABASE_URL}?sslmode=disable" ;;
+  *@localhost[:/]*\?* | *@127.0.0.1[:/]*\?*) TBLS_DSN="${DATABASE_URL}&sslmode=disable" ;;
+  *@localhost[:/]* | *@127.0.0.1[:/]*) TBLS_DSN="${DATABASE_URL}?sslmode=disable" ;;
+  *) TBLS_DSN="$DATABASE_URL" ;;
 esac
 
 # TBLS_DSN 이 있으면 tbls 가 .tbls.yml 을 자동으로 읽지 않으므로 직접 지정

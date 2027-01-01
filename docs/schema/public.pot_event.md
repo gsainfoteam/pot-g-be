@@ -12,7 +12,7 @@
 | timestamp | timestamp with time zone |  | false |  |  |  |
 | id | smallint | nextval('pot_event_id'::regclass) | false |  |  | pot_event_id 시퀀스 (0~10000 순환). pot_fk, timestamp와 합쳐야 유일 |
 | type | pot_event_type |  | false |  |  | 이벤트 종류. 새 값은 enum 맨 아래에만 추가 |
-| data | jsonb |  | false |  |  | type 별 JSON. 형식은 API 문서(/docs)의 PotEvent_\<type\> 참고 |
+| data | jsonb |  | false |  |  | type 별 JSON. 저장 형식은 src/pot/event/v1 의 *Schema 정의이며, API 응답(/docs 의 PotEvent_\<type\>)과 필드 이름이 다를 수 있음 |
 
 ## Constraints
 

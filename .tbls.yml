@@ -87,7 +87,7 @@ comments:
       starts_at: 출발 가능 시작 시각
       ends_at: 출발 가능 마감 시각
   - table: user_pot_room
-    tableComment: 팟에 참여 중인 유저
+    tableComment: 팟 참여 행. 퇴장 · 강퇴하면 삭제하고, 해산하면 is_archived = true 로 남김
     columnComments:
       is_host: 방장이면 true
       is_archived: 팟이 해산되면 true
@@ -96,7 +96,7 @@ comments:
     columnComments:
       id: pot_event_id 시퀀스 (0~10000 순환). pot_fk, timestamp와 합쳐야 유일
       type: 이벤트 종류. 새 값은 enum 맨 아래에만 추가
-      data: "type 별 JSON. 형식은 API 문서(/docs)의 PotEvent_<type> 참고"
+      data: "type 별 JSON. 저장 형식은 src/pot/event/v1 의 *Schema 정의이며, API 응답(/docs 의 PotEvent_<type>)과 필드 이름이 다를 수 있음"
   - table: fofo_chat_msg
     tableComment: 포포(자동 안내) 메시지 종류별 문구와 발송 정책. 어드민에서 수정
     columnComments:
@@ -104,7 +104,7 @@ comments:
       offset_minutes: 기준 시각 대비 발송 시점(분). 음수 = 전, 양수 = 후, null = 즉시 발송. 기준 시각은 src/fofo/fofo-message-meta.ts
       action_btns: 메시지에 붙는 버튼
   - table: fofo_chat_reservation
-    tableComment: 예약된 포포 메시지. 발송하거나 취소하면 삭제
+    tableComment: 예약된 포포 메시지. 취소하거나 전달 작업(fofo_chat_delivery)을 만들면 삭제. 전송 재시도는 전달 작업에서 함
     columnComments:
       send_after: 이 시각 이후에 발송
       format_arguments: 문구의 {변수}에 넣을 값

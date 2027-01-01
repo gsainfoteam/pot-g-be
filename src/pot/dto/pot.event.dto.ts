@@ -25,7 +25,7 @@ export class PotEventListReqDto {
   starts_from?: number;
 
   /**
-   * 응답의 첫(최신) 항목 id 가 이 값이면 제외
+   * 조회 결과 중 가장 최신 항목(응답 배열의 마지막)의 id 가 이 값이면 제외
    * @example 0
    */
   @IsOptional()

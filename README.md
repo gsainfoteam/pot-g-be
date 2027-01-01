@@ -140,12 +140,17 @@ bun run db:seed-admin -- <email>@gm.gist.ac.kr superadmin
 다른 브랜치의 테이블이 섞이지 않도록 일회용 Postgres에서 생성하세요.
 
 ```bash
-docker run -d --rm --name potg-schema-docs -e POSTGRES_PASSWORD=password -e POSTGRES_DB=potg -p 127.0.0.1:55433:5432 postgres:17
-export DATABASE_URL=postgresql://postgres:password@localhost:55433/potg
-bun run db:migrate
-bun run db:docs
-bun run db:docs:check
-docker rm -f potg-schema-docs
+(
+  docker run -d --rm --name potg-schema-docs -e POSTGRES_PASSWORD=password -e POSTGRES_DB=potg -p 127.0.0.1:55433:5432 postgres:17
+  export DATABASE_URL=postgresql://postgres:password@localhost:55433/potg
+  timeout=30
+  until docker exec potg-schema-docs pg_isready -h 127.0.0.1 -U postgres -d potg; do
+    ((timeout--)) || break
+    sleep 1
+  done
+  bun run db:migrate && bun run db:docs && bun run db:docs:check
+  docker rm -f potg-schema-docs
+)
 ```
 
 ### Admin 프론트엔드 설정 및 빌드

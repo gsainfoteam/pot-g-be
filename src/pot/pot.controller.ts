@@ -177,7 +177,7 @@ export class PotController {
    * @remarks - `NotAHost`: 방장이 아님
    * - `CannotKickSelf`: 자기 자신
    * - `UserNotInPot`: 참여 중이 아닌 사용자
-   * - `AfterDepartureConfirmed`: 출발 시간이 확정됐고 아직 정산 요청 전
+   * - `AfterDepartureConfirmed`: 출발 시간이 확정됨
    * - `NotYetPaymentConfirmed`: 대상자의 입금 확인이 안 됨
    * - `PotNotExist`, `PotAlreadyClosed`
    */

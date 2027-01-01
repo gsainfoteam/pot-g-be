@@ -24,14 +24,14 @@ FK는 모두 `ON DELETE NO ACTION`입니다.
 | [public.fofo_chat_msg](public.fofo_chat_msg.md) | 7 | 포포(자동 안내) 메시지 종류별 문구와 발송 정책. 어드민에서 수정 | BASE TABLE |
 | [public.route](public.route.md) | 9 | 출발 · 도착 정류장으로 이루어진 노선. 어드민에서 추가 · 수정 | BASE TABLE |
 | [public.user_alarm_setting](public.user_alarm_setting.md) | 8 | 기기별 푸시 알림 설정 | BASE TABLE |
-| [public.fofo_chat_reservation](public.fofo_chat_reservation.md) | 7 | 예약된 포포 메시지. 발송하거나 취소하면 삭제 | BASE TABLE |
+| [public.fofo_chat_reservation](public.fofo_chat_reservation.md) | 7 | 예약된 포포 메시지. 취소하거나 전달 작업(fofo_chat_delivery)을 만들면 삭제. 전송 재시도는 전달 작업에서 함 | BASE TABLE |
 | [public.bank](public.bank.md) | 5 | 은행 · 증권사 기준 데이터 (마이그레이션으로 입력) | BASE TABLE |
 | [public.device](public.device.md) | 9 | 유저가 로그인한 기기 | BASE TABLE |
 | [public.refresh_token](public.refresh_token.md) | 6 | 리프레시 토큰. 만료된 행은 매달 1일 스케줄러가 삭제 | BASE TABLE |
 | [public.stops](public.stops.md) | 7 | 정류장 (마이그레이션으로 입력) | BASE TABLE |
 | [public.app_version](public.app_version.md) | 4 | 앱의 최소 · 최신 버전 | BASE TABLE |
 | [public.user_bank](public.user_bank.md) | 3 | 정산받을 계좌 | BASE TABLE |
-| [public.user_pot_room](public.user_pot_room.md) | 4 | 팟에 참여 중인 유저 | BASE TABLE |
+| [public.user_pot_room](public.user_pot_room.md) | 4 | 팟 참여 행. 퇴장 · 강퇴하면 삭제하고, 해산하면 is_archived = true 로 남김 | BASE TABLE |
 | [public.user_consent](public.user_consent.md) | 4 | 유저가 동의한 약관 | BASE TABLE |
 | [public.pot_event](public.pot_event.md) | 5 | 팟에서 일어난 일 (생성, 채팅, 입장, 퇴장, 출발 확정, 정산 등). 채팅 내역도 여기에 저장 | BASE TABLE |
 | [public.report](public.report.md) | 7 | 팟 안에서 한 유저 신고 | BASE TABLE |

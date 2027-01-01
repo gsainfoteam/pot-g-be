@@ -34,7 +34,7 @@ const DESCRIPTION = `모바일 앱 기준입니다. **send** 는 앱이 보내�
 - 서버는 ping 을 보내지 않습니다. 끊김 감지와 재연결은 앱이 합니다.
 
 ## 재연결 후 누락 복구
-\`GET /api/v1/pot/{potPk}/events\` 를 \`starts_from\` 없이 호출하고, 이미 가진 이벤트가 나올 때까지 과거로 조회합니다. 중복은 \`pot_pk + id + timestamp\` 로 거릅니다. \`starts_from\` 은 초 단위라 같은 초의 이벤트가 경계에서 빠질 수 있으니, 가진 것 중 가장 오래된 timestamp 에 1 을 더해 겹치게 조회하세요.`;
+\`GET /api/v1/pot/{potPk}/events\` 를 \`starts_from\` 없이 호출하고, 이미 가진 이벤트가 나올 때까지 과거로 조회합니다. 중복은 \`pot_pk + id + timestamp\` 로 거릅니다. \`starts_from\` 은 초 단위라 같은 초의 이벤트가 경계에서 빠질 수 있으니, 가진 것 중 가장 오래된 timestamp 에 1 을 더해 겹치게 조회하세요. 같은 초 부근에 이벤트가 \`limit\` 개 이상 몰리면 같은 페이지가 반복되므로, 새 이벤트가 하나도 없으면 멈추세요. 이 경우 전부 복구하지 못할 수 있습니다.`;
 
 const envelope = (type: string, body: object) => ({
   type: "object",
