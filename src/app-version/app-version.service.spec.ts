@@ -11,7 +11,7 @@ describe("AppVersionService", () => {
 
   function setup() {
     const repository = mock<any>();
-    repository.findOne.mockResolvedValue(stored);
+    repository.findOne.mockImplementation(async () => ({ ...stored }));
     repository.save.mockImplementation(async (row: object) => row);
     const service = new AppVersionService(mockDatabase().dbService, repository);
     return { service, repository };
@@ -30,14 +30,26 @@ describe("AppVersionService", () => {
   });
 
   it.each([
-    "ios_min_version",
-    "ios_latest_version",
-    "aos_min_version",
-    "aos_latest_version",
-  ] as const)("changes only %s", async (field) => {
-    const { service } = setup();
-    const updated = await service.updateVersion({ [field]: "9" });
-    await service.onModuleInit();
-    expect(updated).toEqual({ ...service.getVersion(), [field]: "9" });
+    ["ios_min_version", "iosMinVersion"],
+    ["ios_latest_version", "iosLatestVersion"],
+    ["aos_min_version", "aosMinVersion"],
+    ["aos_latest_version", "aosLatestVersion"],
+  ])("changes only %s", async (field, column) => {
+    const { service, repository } = setup();
+    const expected = {
+      ios_min_version: "1",
+      ios_latest_version: "2",
+      aos_min_version: "3",
+      aos_latest_version: "4",
+      [field]: "9",
+    };
+    await expect(service.updateVersion({ [field]: "9" })).resolves.toEqual(
+      expected,
+    );
+    expect(repository.save).toHaveBeenCalledWith(
+      { ...stored, [column]: "9" },
+      expect.anything(),
+    );
+    expect(service.getVersion()).toEqual(expected);
   });
 });

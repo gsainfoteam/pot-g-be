@@ -93,10 +93,14 @@ describe("AdminRouteService", () => {
     };
 
     it("creates both directions", async () => {
-      const { service, cache } = setup();
+      const { service, cache, routeAdmin } = setup();
       await expect(service.createRoute(req)).resolves.toMatchObject([
         { short_name_kor: "f", from_stop: { pk: "a" }, to_stop: { pk: "b" } },
         { short_name_kor: "r", from_stop: { pk: "b" }, to_stop: { pk: "a" } },
+      ]);
+      expect(routeAdmin.insert.mock.calls.map(([row]) => row)).toMatchObject([
+        { fromStopFk: "a", toStopFk: "b" },
+        { fromStopFk: "b", toStopFk: "a" },
       ]);
       expect(cache.cacheData).toHaveBeenCalled();
     });

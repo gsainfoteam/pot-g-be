@@ -164,9 +164,9 @@ describe("FofoService", () => {
         makePot(),
       );
       await flush();
-      expect(
-        reservations.insert.mock.calls[0][0].sendAfter.getTime(),
-      ).toBeGreaterThan(new Date(0).getTime() + 30 * 60_000);
+      expect(reservations.insert.mock.calls[0][0].sendAfter).toEqual(
+        new Date(Date.now() + 1_000),
+      );
     });
 
     it("logs background failures instead of throwing", async () => {
