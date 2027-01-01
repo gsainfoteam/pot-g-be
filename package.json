@@ -120,7 +120,8 @@
       ]
     },
     "collectCoverageFrom": [
-      "src/**/*.{service,guard,filter,reducer,validator,gateway,client,scheduler,strategy}.ts",
+      "src/**/*.{service,guard,filter,gateway,client,scheduler,strategy}.ts",
+      "src/**/*{reducer,validator}.ts",
       "src/**/model/*.ts",
       "src/pot/event/v1/*-event.ts",
       "libs/**/*.service.ts"

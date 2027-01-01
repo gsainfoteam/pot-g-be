@@ -147,10 +147,14 @@ describe("WebsocketService", () => {
     const ack = { type: "pot_event_receive_res", request_id: "ev" } as never;
 
     await gateway.potEventReceiveAck(ws, ack);
-    await service
-      .authorization(ws, authorize(sent()[0].request_id))
-      .catch(() => undefined);
+    // The ack waited for authorization and names a message nobody sent.
+    await expect(
+      service.authorization(ws, authorize(sent()[0].request_id)),
+    ).rejects.toThrow("Unknown message");
     const [client] = service.findClientByUserId("user");
+    expect(
+      client.findAckMessage("ev", "pot_event_receive_res"),
+    ).toBeUndefined();
     client.sendMessage({
       type: "pot_event_receive",
       request_id: "ev",

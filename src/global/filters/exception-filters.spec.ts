@@ -28,12 +28,15 @@ describe("exception filters", () => {
   });
   afterEach(() => jest.restoreAllMocks());
 
-  it("passes HTTP errors through without alerting", () => {
+  it.each([
+    ["with", false],
+    ["without", true],
+  ])("passes an HTTP error %s a stack through without alerting", (_, strip) => {
     const { filter, slack, response, host } = setup();
-    filter.catch(new BadRequestException("bad"), host);
-    const noStack = new BadRequestException("bad");
-    noStack.stack = undefined;
-    filter.catch(noStack, host);
+    const error = new BadRequestException("bad");
+    if (strip) error.stack = undefined;
+    filter.catch(error, host);
+    expect(response.status).toHaveBeenCalledWith(400);
     expect(response.json).toHaveBeenCalledWith({
       statusCode: 400,
       message: "bad",
