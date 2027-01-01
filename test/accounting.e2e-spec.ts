@@ -183,6 +183,29 @@ describe("accounting edge cases", () => {
     ]);
   });
 
+  it("rejects an accounting request with missing fields", async () => {
+    const id = await departed([b]);
+    await post(a, `accounting/pot/${id}/request`, {}, 400);
+  });
+
+  it("uses the saved account when the app sends explicit nulls", async () => {
+    await post(a, "accounting/me", { bank_pk: bankPk, account: "12345" });
+    const id = await departed([b]);
+    const result = await post(
+      a,
+      `accounting/pot/${id}/request`,
+      request([b], {
+        account_info: {
+          use_exist_info: true,
+          bank_pk: null,
+          account: null,
+          need_set: null,
+        },
+      }),
+    );
+    expect(result.result).toBe("OK");
+  });
+
   it("accepts only one of three concurrent accounting requests", async () => {
     const id = await departed([b, c]);
     const repository = ctx.app.get(PotEventRepository);
@@ -244,12 +267,11 @@ describe("accounting edge cases", () => {
     expect(res.result).toBe("OK");
   });
 
-  it("known bug: answers 500 instead of 4xx to invalid requests", async () => {
+  it("known bug: answers 500 before departure confirmation or for a nonmember target", async () => {
     const early = await createPot(ctx, a, [b]);
     await post(a, `accounting/pot/${early}/request`, request([b]), 500);
 
     const id = await departed([b]);
-    await post(a, `accounting/pot/${id}/request`, {}, 500);
     await post(a, `accounting/pot/${id}/request`, request([c]), 500);
   });
 });

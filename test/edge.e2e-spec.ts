@@ -214,21 +214,21 @@ describe("edge cases: tokens, boundaries, bad input and races", () => {
     ["a fractional max_count", { max_count: 2.5 }],
     ["a missing max_count", { max_count: undefined }],
     ["an unparsable date", { starts_at: "abc" }],
-  ])("known bug: answers 500 to %s", async (_, overrides) => {
+  ])("answers 400 to %s", async (_, overrides) => {
     await ctx.call(
       "post",
       "/api/v1/pot/create",
-      500,
+      400,
       a.token,
       potBody(routeId, overrides),
     );
   });
 
-  it("known bug: answers 500 to a malformed pot id or login body", async () => {
-    await raw(a.token, "/api/v1/pot/abc/info").expect(500);
-    await raw(a.token, "/api/v1/pot/abc/events").expect(500);
-    await ctx.call("post", "/api/v1/pot/abc/in", 500, a.token, {});
-    await ctx.call("post", "/api/v1/user/login", 500, undefined, {
+  it("answers 400 to a malformed pot id or login body", async () => {
+    await raw(a.token, "/api/v1/pot/abc/info").expect(400);
+    await raw(a.token, "/api/v1/pot/abc/events").expect(400);
+    await ctx.call("post", "/api/v1/pot/abc/in", 400, a.token, {});
+    await ctx.call("post", "/api/v1/user/login", 400, undefined, {
       token: "fake-idp:nodevice",
     });
   });

@@ -7,6 +7,7 @@ sequenceDiagram
   autonumber
   actor Client
   participant Guard as UserGuard
+  participant Pipe as ValidationPipe
   participant Controller as UserController
   participant UserService
   participant DeviceRepository
@@ -14,7 +15,11 @@ sequenceDiagram
 
   Client->>Guard: POST /api/v1/user/device
   Note over Client,Guard: ref: UserGuard — flow/auth-guards.md<br/>401 Token expired / Invalid token / Token not active / Authentication failed
-  Guard->>Controller: 요청 전달
+  Guard->>Pipe: 본문 검증
+  alt fcm_token, os 또는 version 타입 오류
+    Pipe--xClient: 400 Bad Request Exception
+  end
+  Pipe->>Controller: 요청 전달
   Controller->>UserService: setDeviceInfo(fcm_token, os, version)
   UserService->>DeviceRepository: findByPkAndUserFk(devicePk, userId)
   DeviceRepository->>PostgreSQL: SELECT device

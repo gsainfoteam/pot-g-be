@@ -7,6 +7,7 @@ sequenceDiagram
   autonumber
   actor Client
   participant Guard as UserGuard
+  participant UUIDPipe as ParseUUIDPipe
   participant Pipe as ValidationPipe
   participant Controller as PotController
   participant PotService
@@ -17,9 +18,13 @@ sequenceDiagram
 
   Client->>Guard: POST /api/v1/pot/:potPk/report
   Note over Client,Guard: ref: UserGuard — flow/auth-guards.md<br/>401 Token expired / Invalid token / Token not active / Authentication failed
-  Guard->>Pipe: 요청 검증
-  alt 검증 실패 (report_target_id UUID, reason 1~500자)
-    Pipe--xClient: 400 (class-validator 메시지)
+  Guard->>UUIDPipe: potPk 검증
+  alt potPk 가 UUID 아님
+    UUIDPipe--xClient: 400 Validation failed (uuid is expected)
+  end
+  UUIDPipe->>Pipe: 본문 검증
+  alt report_target_id UUID 또는 reason 1~500자 검증 실패
+    Pipe--xClient: 400 Bad Request Exception
   end
   Pipe->>Controller: 요청 전달
   Controller->>PotService: reportUser(potPk, report_target_id, reason)

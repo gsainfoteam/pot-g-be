@@ -6,6 +6,7 @@ PGB-129 · opaque refresh token 으로 access token 재발급
 sequenceDiagram
   autonumber
   actor Client
+  participant Pipe as ValidationPipe
   participant Controller as UserController
   participant UserService
   participant UserAuthService
@@ -13,7 +14,11 @@ sequenceDiagram
   participant UserRepository
   participant PostgreSQL@{ "type": "database" }
 
-  Client->>Controller: POST /api/v1/user/refresh
+  Client->>Pipe: POST /api/v1/user/refresh
+  alt refresh_token 누락 또는 문자열 아님
+    Pipe--xClient: 400 Bad Request Exception
+  end
+  Pipe->>Controller: 요청 전달
   Controller->>UserService: refresh(refresh_token)
   UserService->>UserAuthService: validateOpaqueHash(refresh_token)
   UserAuthService->>RefreshTokenRepository: findByOpaqueHash

@@ -4,7 +4,15 @@ import {
   ApiResults,
   ApiUserAuth,
 } from "@src/global/decorator/api-docs.decorator";
-import { Body, Controller, Get, Param, Post, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  UseGuards,
+} from "@nestjs/common";
 import { BankDto } from "@src/accounting/dto/bank.dto";
 import { AccountingService } from "@src/accounting/accounting.service";
 import { ChangeAccountingRequestDto } from "@src/accounting/dto/change-accounting.dto";
@@ -27,7 +35,12 @@ export class AccountingController {
    *
    * @remarks 처음이면 등록하고, 있으면 바꿉니다. 계좌번호는 `-` 없이 보냅니다.
    */
-  @ApiErrors(400, "Invalid bank_pk", "Invalid account format")
+  @ApiErrors(
+    400,
+    "Invalid bank_pk",
+    "Invalid account format",
+    "Bad Request Exception",
+  )
   @Post("/me")
   @UseGuards(UserGuard)
   async changeAccounting(
@@ -71,7 +84,13 @@ export class AccountingController {
     "UserNotInPot",
     "BeforeDeparture",
   ])
-  @ApiErrors(400, "Invalid bank_pk", "Invalid account format")
+  @ApiErrors(
+    400,
+    "Invalid bank_pk",
+    "Invalid account format",
+    "Bad Request Exception",
+    "Validation failed (uuid is expected)",
+  )
   @ApiErrors(
     500,
     "An unexpected error occurred. (출발 시간 미확정, 또는 requested_user 에 참여자가 아닌 사용자)",
@@ -79,7 +98,7 @@ export class AccountingController {
   @Post("/pot/:potPk/request")
   @UseGuards(UserGuard)
   async requestAccounting(
-    @Param("potPk") potPk: string,
+    @Param("potPk", ParseUUIDPipe) potPk: string,
     @Body() req: RequestAccountingRequestDto,
     @GetUser() userCtx: UserContext,
   ): Promise<BaseResultDto> {
@@ -102,10 +121,15 @@ export class AccountingController {
     "PotAlreadyClosed",
     "BeforeDeparture",
   ])
+  @ApiErrors(
+    400,
+    "Bad Request Exception",
+    "Validation failed (uuid is expected)",
+  )
   @Post("/pot/:potPk/confirm")
   @UseGuards(UserGuard)
   async confirmAccounting(
-    @Param("potPk") potPk: string,
+    @Param("potPk", ParseUUIDPipe) potPk: string,
     @Body() req: ConfirmAccountingRequestDto,
     @GetUser() userCtx: UserContext,
   ): Promise<BaseResultDto> {

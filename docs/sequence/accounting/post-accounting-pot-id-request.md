@@ -7,6 +7,8 @@ sequenceDiagram
   autonumber
   actor Client
   participant Guard as UserGuard
+  participant UUIDPipe as ParseUUIDPipe
+  participant Pipe as ValidationPipe
   participant Controller as AccountingController
   participant AccountingService
   participant PotService
@@ -17,7 +19,15 @@ sequenceDiagram
 
   Client->>Guard: POST /api/v1/accounting/pot/:potPk/request
   Note over Client,Guard: ref: UserGuard — flow/auth-guards.md<br/>401 Token expired / Invalid token / Token not active / Authentication failed
-  Guard->>Controller: 요청 전달
+  Guard->>UUIDPipe: potPk 검증
+  alt potPk 가 UUID 아님
+    UUIDPipe--xClient: 400 Validation failed (uuid is expected)
+  end
+  UUIDPipe->>Pipe: 본문 검증
+  alt 필수 입력 누락 또는 금액, 계좌 정보, 대상자 배열 형식 오류
+    Pipe--xClient: 400 Bad Request Exception
+  end
+  Pipe->>Controller: 요청 전달
   Controller->>AccountingService: requestAccounting(potPk, total_cost, cost_per_user, account_info, requested_user)
   alt |total - per × (요청 인원+1)| ≥ 5000
     AccountingService--xClient: 201 {result: CostPerUserMismatch}

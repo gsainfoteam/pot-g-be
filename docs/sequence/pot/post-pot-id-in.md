@@ -7,6 +7,7 @@ sequenceDiagram
   autonumber
   actor Client
   participant Guard as UserGuard
+  participant Pipe as ParseUUIDPipe
   participant Controller as PotController
   participant PotService
   participant PotEventRepository
@@ -15,7 +16,11 @@ sequenceDiagram
 
   Client->>Guard: POST /api/v1/pot/:potPk/in
   Note over Client,Guard: ref: UserGuard — flow/auth-guards.md<br/>401 Token expired / Invalid token / Token not active / Authentication failed
-  Guard->>Controller: 요청 전달
+  Guard->>Pipe: potPk 검증
+  alt potPk 가 UUID 아님
+    Pipe--xClient: 400 Validation failed (uuid is expected)
+  end
+  Pipe->>Controller: 요청 전달
   Controller->>PotService: enterPot(potPk)
   rect rgba(120, 120, 120, 0.12)
     Note over PotService,PostgreSQL: transaction (DatabaseService.db.transaction)

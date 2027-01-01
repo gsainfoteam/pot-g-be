@@ -1,12 +1,14 @@
 # POST /api/v1/pot/:potPk/kick
 
-PGB-129 · 방장의 강퇴 (body user_id, DTO 검증 없음)
+PGB-129 · 방장의 강퇴 (body user_id 필수, UUID)
 
 ```mermaid
 sequenceDiagram
   autonumber
   actor Client
   participant Guard as UserGuard
+  participant UUIDPipe as ParseUUIDPipe
+  participant Pipe as ValidationPipe
   participant Controller as PotController
   participant PotService
   participant PotEventRepository
@@ -15,7 +17,15 @@ sequenceDiagram
 
   Client->>Guard: POST /api/v1/pot/:potPk/kick
   Note over Client,Guard: ref: UserGuard — flow/auth-guards.md<br/>401 Token expired / Invalid token / Token not active / Authentication failed
-  Guard->>Controller: 요청 전달
+  Guard->>UUIDPipe: potPk 검증
+  alt potPk 가 UUID 아님
+    UUIDPipe--xClient: 400 Validation failed (uuid is expected)
+  end
+  UUIDPipe->>Pipe: 본문 검증
+  alt user_id 누락 또는 UUID 아님
+    Pipe--xClient: 400 Bad Request Exception
+  end
+  Pipe->>Controller: 요청 전달
   Controller->>PotService: kickUserFromPot(potPk, user_id)
   rect rgba(120, 120, 120, 0.12)
     Note over PotService,PostgreSQL: transaction (DatabaseService.db.transaction)

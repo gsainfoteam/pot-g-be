@@ -7,6 +7,8 @@ sequenceDiagram
   autonumber
   actor Client
   participant Guard as UserGuard
+  participant UUIDPipe as ParseUUIDPipe
+  participant Pipe as ValidationPipe
   participant Controller as AccountingController
   participant AccountingService
   participant PotService
@@ -16,7 +18,15 @@ sequenceDiagram
 
   Client->>Guard: POST /api/v1/accounting/pot/:potPk/confirm
   Note over Client,Guard: ref: UserGuard — flow/auth-guards.md<br/>401 Token expired / Invalid token / Token not active / Authentication failed
-  Guard->>Controller: 요청 전달
+  Guard->>UUIDPipe: potPk 검증
+  alt potPk 가 UUID 아님
+    UUIDPipe--xClient: 400 Validation failed (uuid is expected)
+  end
+  UUIDPipe->>Pipe: 본문 검증
+  alt accounting_results 누락 또는 결과 배열 형식 오류
+    Pipe--xClient: 400 Bad Request Exception
+  end
+  Pipe->>Controller: 요청 전달
   Controller->>AccountingService: confirmAccounting(potPk, accounting_results)
   rect rgba(120, 120, 120, 0.12)
     Note over AccountingService,PostgreSQL: transaction (DatabaseService.db.transaction)
