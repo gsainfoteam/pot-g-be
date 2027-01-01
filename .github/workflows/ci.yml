@@ -95,6 +95,9 @@ jobs:
       - name: Write test report
         id: report
         if: ${{ !cancelled() }}
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           delimiter="report-$(openssl rand -hex 8)"
           {
