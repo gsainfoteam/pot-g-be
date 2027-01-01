@@ -108,9 +108,9 @@ jobs:
 
   # PR 에 쓰는 권한은 의존성 설치와 테스트를 돌리지 않는 이 job 에만 줌
   comment:
-    needs: check
+    needs: [check, e2e]
     # fork 에서 온 PR 은 토큰이 읽기 전용이라 건너뜀
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && needs.check.outputs.report != '' }}
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (needs.check.outputs.report != '' || needs.e2e.outputs.report != '') }}
     runs-on: ubuntu-latest
 
     permissions:
@@ -118,15 +118,19 @@ jobs:
 
     steps:
       - name: Comment test report
-        run: printf '%s\n' "$REPORT" | gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file - --edit-last --create-if-none
+        run: printf '%s\n\n%s\n' "$REPORT" "$E2E_REPORT" | gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body-file - --edit-last --create-if-none
         env:
           GH_TOKEN: ${{ github.token }}
           REPORT: ${{ needs.check.outputs.report }}
+          E2E_REPORT: ${{ needs.e2e.outputs.report }}
           PR: ${{ github.event.pull_request.number }}
 
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+
+    outputs:
+      report: ${{ steps.report.outputs.report }}
 
     # e2e 전용 일회용 Postgres (test/setup-env.ts 가 *_e2e 로컬 DB 만 허용)
     services:
@@ -168,4 +172,20 @@ jobs:
           DATABASE_URL: postgresql://postgres:password@localhost:55433/potg_e2e
 
       - name: E2E test
-        run: bun run test:e2e
+        # outputFile 은 jest rootDir(test/) 기준이라 루트에 쓰려면 ../
+        run: bun run test:e2e --json --outputFile=../test-results.json
+
+      - name: Write test report
+        id: report
+        if: ${{ !cancelled() }}
+        env:
+          REPORT_TITLE: E2E 테스트 결과
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          delimiter="report-$(openssl rand -hex 8)"
+          {
+            echo "report<<$delimiter"
+            node scripts/test-report.mjs
+            echo "$delimiter"
+          } >> "$GITHUB_OUTPUT"
