@@ -3,6 +3,7 @@ import { ForbiddenException } from "@nestjs/common";
 import { JwtService } from "@nestjs/jwt";
 import { AdminAccountRole } from "@src/admin-database/entity/admin-account.entity";
 import { mock } from "../../test/support/mock";
+import { AdminAuditLogService } from "@src/admin-audit-log/admin-audit-log.service";
 import { ManagerAuthService } from "./manager-auth.service";
 
 describe("ManagerAuthService", () => {
@@ -23,8 +24,12 @@ describe("ManagerAuthService", () => {
     });
     const accounts = mock<any>();
     accounts.findByEmail.mockResolvedValue(account);
+    const auditLogs = mock<AdminAuditLogService>();
     return {
-      service: new ManagerAuthService(jwt, keyPair, idp, accounts),
+      service: new ManagerAuthService(jwt, keyPair, idp, accounts, auditLogs),
+      auditLogs,
+      keyPair,
+      idp,
       accounts,
     };
   }
@@ -34,7 +39,12 @@ describe("ManagerAuthService", () => {
 
   it("signs a token with the account's current role", async () => {
     const { service, accounts } = setup({ role: AdminAccountRole.superadmin });
-    const { accessToken } = await service.login("code", "uri", "verifier");
+    const { accessToken } = await service.login(
+      "code",
+      "uri",
+      "verifier",
+      "127.0.0.1",
+    );
     expect(accounts.findByEmail).toHaveBeenCalledWith("manager@gm.gist.ac.kr");
     expect(verify(accessToken)).toMatchObject({
       email: "manager@gm.gist.ac.kr",
@@ -45,8 +55,41 @@ describe("ManagerAuthService", () => {
 
   it("refuses an email that is not registered", async () => {
     await expect(
-      setup().service.login("code", "uri", "verifier"),
+      setup().service.login("code", "uri", "verifier", "127.0.0.1"),
     ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it("records token creation failures for verified emails", async () => {
+    const { service, auditLogs, keyPair } = setup({
+      role: AdminAccountRole.admin,
+    });
+    const error = new Error("JWT signing unavailable");
+    keyPair.getKeyPair.mockRejectedValue(error);
+
+    await expect(
+      service.login("code", "uri", "verifier", "127.0.0.1"),
+    ).rejects.toBe(error);
+    expect(auditLogs.record).toHaveBeenCalledWith({
+      action: "login",
+      adminEmail: "manager@gm.gist.ac.kr",
+      result: "failure",
+      targetType: null,
+      targetId: null,
+      before: null,
+      after: null,
+      ip: "127.0.0.1",
+    });
+  });
+
+  it("skips auditing an IdP exchange failure", async () => {
+    const { service, auditLogs, idp } = setup();
+    const error = new Error("Invalid code");
+    idp.exchangeAuthorizationCode.mockRejectedValue(error);
+
+    await expect(
+      service.login("code", "uri", "verifier", "127.0.0.1"),
+    ).rejects.toBe(error);
+    expect(auditLogs.record).not.toHaveBeenCalled();
   });
 
   it("refuses a non-GIST email", async () => {

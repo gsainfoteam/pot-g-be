@@ -1,3 +1,4 @@
+import { AdminAuditLogModule } from "@src/admin-audit-log/admin-audit-log.module";
 import { Module } from "@nestjs/common";
 import { HttpModule } from "@nestjs/axios";
 import { UserAuthService } from "@src/auth/user-auth.service";
@@ -17,6 +18,7 @@ import { ManagerAuthController } from "@src/auth/manager-auth.controller";
 
 @Module({
   imports: [
+    AdminAuditLogModule,
     HttpModule.register({
       timeout: 1000,
       maxRedirects: 5,

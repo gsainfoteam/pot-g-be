@@ -18,6 +18,14 @@ export type RouteUpdate = Partial<
 export class RouteAdminRepository {
   constructor(private readonly dbService: DatabaseService) {}
 
+  async findByPk(pk: string) {
+    const [result] = await this.dbService.db
+      .select()
+      .from(route)
+      .where(eq(route.pk, pk));
+    return result ?? null;
+  }
+
   async insert(routeEntity: RouteEntity, tx: TxType): Promise<RouteEntity> {
     const result = await tx
       .insert(route)

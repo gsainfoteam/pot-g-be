@@ -1,3 +1,4 @@
+import { Audit } from "@src/admin-audit-log/audit.decorator";
 import {
   Body,
   Controller,
@@ -30,6 +31,7 @@ export class AdminAccountController {
   }
 
   @Post()
+  @Audit("admin_create", "admin_account")
   @UseGuards(SuperAdminGuard)
   async create(
     @Body() req: CreateAdminAccountRequestDto,
@@ -38,6 +40,7 @@ export class AdminAccountController {
   }
 
   @Patch("/:pk")
+  @Audit("admin_role_update", "admin_account")
   @UseGuards(SuperAdminGuard)
   async updateRole(
     @Param("pk", ParseUUIDPipe) adminPk: string,
@@ -48,6 +51,7 @@ export class AdminAccountController {
   }
 
   @Delete("/:pk")
+  @Audit("admin_delete", "admin_account")
   @UseGuards(SuperAdminGuard)
   async remove(
     @Param("pk", ParseUUIDPipe) adminPk: string,

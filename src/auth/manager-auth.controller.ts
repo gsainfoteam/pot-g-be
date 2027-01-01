@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Ip, Post, UseGuards } from "@nestjs/common";
 import { ManagerAuthService } from "@src/auth/manager-auth.service";
 import {
   ManagerLoginRequestDto,
@@ -16,11 +16,13 @@ export class ManagerAuthController {
   @Post("/login")
   async login(
     @Body() req: ManagerLoginRequestDto,
+    @Ip() ip: string,
   ): Promise<ManagerLoginResponseDto> {
     const { accessToken } = await this.managerAuthService.login(
       req.code,
       req.redirect_uri,
       req.code_verifier,
+      ip,
     );
 
     return { access_token: accessToken };

@@ -6,6 +6,7 @@ import { ManagerAccessTokenJwtPayload } from "@src/auth/jwt/manager-jwt.payload"
 import { AdminAccountRole } from "@src/admin-database/entity/admin-account.entity";
 import { InfoteamIdpService } from "@lib/infoteam-idp";
 import { AdminAccountRepository } from "@src/admin-database/repository/admin-account.repository";
+import { AdminAuditLogService } from "@src/admin-audit-log/admin-audit-log.service";
 import { Trace } from "@gsainfoteam/nest-observability";
 
 @Trace()
@@ -19,9 +20,15 @@ export class ManagerAuthService {
     private readonly keyPairService: KeyPairService,
     private readonly infoteamIdpService: InfoteamIdpService,
     private readonly adminAccountRepository: AdminAccountRepository,
+    private readonly auditLogs: AdminAuditLogService,
   ) {}
 
-  async login(code: string, redirectUri: string, codeVerifier: string) {
+  async login(
+    code: string,
+    redirectUri: string,
+    codeVerifier: string,
+    ip: string,
+  ) {
     const idpAccessToken =
       await this.infoteamIdpService.exchangeAuthorizationCode(
         code,
@@ -32,12 +39,30 @@ export class ManagerAuthService {
       await this.infoteamIdpService.validateAccessToken(idpAccessToken);
     const email = idpEmail.trim().toLowerCase();
 
-    const adminAccount = await this.adminAccountRepository.findByEmail(email);
-    if (!adminAccount) {
-      throw new ForbiddenException("This account is not allowed as a manager.");
-    }
+    let result: "success" | "failure" = "failure";
+    try {
+      const adminAccount = await this.adminAccountRepository.findByEmail(email);
+      if (!adminAccount) {
+        throw new ForbiddenException(
+          "This account is not allowed as a manager.",
+        );
+      }
 
-    return this.createNewJwtToken(email, adminAccount.role);
+      const token = await this.createNewJwtToken(email, adminAccount.role);
+      result = "success";
+      return token;
+    } finally {
+      await this.auditLogs.record({
+        adminEmail: email,
+        action: "login",
+        targetType: null,
+        targetId: null,
+        before: null,
+        after: null,
+        result,
+        ip: ip ?? null,
+      });
+    }
   }
 
   async createNewJwtToken(email: string, role: AdminAccountRole) {
