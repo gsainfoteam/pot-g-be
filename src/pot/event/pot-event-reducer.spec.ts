@@ -175,14 +175,14 @@ describe("PotEventReducer", () => {
       "NotYetPaymentConfirmed",
     ],
     [
-      "leave as requester while owed by own entry",
+      "leave as requester while a member still owes",
       {
         ...departed(),
         accountingRequestUserId: "host",
-        accountingRequestedUserPks: ["host"],
+        accountingRequestedUserPks: ["guest"],
       },
       leave("host"),
-      "NotYetPayment",
+      "NotYetPaymentCompleted",
     ],
     ["kick as a non-host", {}, kick("guest", "host"), "NotAHost"],
     ["kick oneself", {}, kick("host", "host"), "CannotKickSelf"],
