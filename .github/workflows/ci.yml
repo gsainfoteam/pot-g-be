@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - develop
+  push:
+    branches:
+      - develop
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    # runner 안에서만 쓰는 일회용 Postgres
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: potg
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d potg"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # 테스트가 설정값을 요구해서 넣는 가짜 값. 저장소 시크릿은 패키지 설치에만 씀
+    env:
+      DATABASE_URL: postgresql://postgres:password@localhost:5432/potg
+      IDP_URL: http://localhost:1
+      IDP_CLIENT_ID: ci
+      IDP_CLIENT_SECRET: ci
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+
+      - name: Install
+        run: bun install --frozen-lockfile
+        env:
+          NPM_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build
+        run: bun run build
+
+      - name: Apply migrations
+        run: bun run db:migrate
+
+      - name: Check migration drift
+        run: |
+          bunx drizzle-kit generate
+          if [ -n "$(git status --porcelain drizzle)" ]; then
+            echo "::error::drizzle/schema 변경에 맞는 마이그레이션이 없습니다. bunx drizzle-kit generate 후 생성된 파일을 커밋하세요"
+            git status --porcelain drizzle
+            exit 1
+          fi
+
+      - name: Check schema docs
+        run: |
+          if ! bun run db:docs:check; then
+            echo "::error::docs/schema 가 스키마와 다릅니다. README 의 'DB 스키마 문서' 절차로 다시 생성해 커밋하세요"
+            exit 1
+          fi
+
+      - name: Test
+        run: bun run test
