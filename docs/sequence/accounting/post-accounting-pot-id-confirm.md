@@ -28,28 +28,29 @@ sequenceDiagram
   end
   Pipe->>Controller: 요청 전달
   Controller->>AccountingService: confirmAccounting(potPk, accounting_results)
-  AccountingService->>PotService: getPot(potPk)
-  PotService->>PostgreSQL: SELECT pot_event
-  alt 팟 없음
-    AccountingService--xClient: 201 {result: PotNotExist}
-  else 정산 요청 전
-    AccountingService--xClient: 201 {result: NotYetRequested}
-  else 요청자가 아님
-    AccountingService--xClient: 201 {result: NotAccountingRequester}
-  end
-  Note over AccountingService: accounting_confirm_v1 reduce (검증 포함)
-  alt 검증 실패
-    AccountingService--xClient: 201 {result: PotAlreadyClosed / NotYetRequested / BeforeDeparture}
-  end
   rect rgba(120, 120, 120, 0.12)
     Note over AccountingService,PostgreSQL: transaction (DatabaseService.db.transaction)
+    AccountingService->>PotService: lockPot(potPk, tx)
+    PotService->>PostgreSQL: SELECT pot_room FOR UPDATE
+    PotService->>PostgreSQL: SELECT pot_event (잠금 뒤 최신 상태 재생)
+    alt 팟 없음
+      AccountingService--xClient: 201 {result: PotNotExist}
+    else 정산 요청 전
+      AccountingService--xClient: 201 {result: NotYetRequested}
+    else 요청자가 아님
+      AccountingService--xClient: 201 {result: NotAccountingRequester}
+    end
+    Note over AccountingService: accounting_confirm_v1 reduce (검증 포함)
+    alt 검증 실패
+      AccountingService--xClient: 201 {result: PotAlreadyClosed / NotYetRequested / BeforeDeparture}
+    end
     AccountingService->>PostgreSQL: INSERT pot_event(accounting_confirm_v1)
   end
   Note over Controller,FofoService: ── 커밋 뒤 ──
   AccountingService-)BroadcastingService: asyncBroadcastPotEvent(accounting_confirm_v1)
-  opt 남은 송금 대상 0명
+  opt 잠금 중 확인 이벤트를 반영한 결과 남은 송금 대상 0명
     AccountingService-)FofoService: send popo-auto-archive-accounting-fin-v1
-    AccountingService-)FofoService: reserve popo-auto-archive-v1 (지금 + offset)
+    AccountingService-)FofoService: reserve popo-auto-archive-v1 (확인 이벤트 시각 + offset)
   end
   AccountingService-->>Client: 201 {result: OK}
 ```

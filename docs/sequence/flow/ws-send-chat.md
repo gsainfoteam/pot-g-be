@@ -25,15 +25,17 @@ sequenceDiagram
     UserRepository->>PostgreSQL: SELECT users
   end
   WebsocketService->>PotService: saveChat
-  PotService->>PostgreSQL: SELECT pot_event (채팅 제외) 후 reduce
-  alt PotNotExist / PotAlreadyClosed / UserNotInPot
-    PotService-->>WebsocketService: result code
-    WebsocketService-->>Client: send_chat_res {response_code: 400, result}
-  end
   rect rgba(120, 120, 120, 0.12)
     Note over PotService,PostgreSQL: transaction (DatabaseService.db.transaction)
+    PotService->>PostgreSQL: SELECT pot_room FOR UPDATE
+    PotService->>PostgreSQL: SELECT pot_event (채팅 제외) 후 reduce
+    alt PotNotExist / PotAlreadyClosed / UserNotInPot
+      PotService-->>WebsocketService: result code
+      WebsocketService-->>Client: send_chat_res {response_code: 400, result}
+    end
     PotService->>PostgreSQL: INSERT pot_event(chat_v1)
   end
+  Note over PotService,BroadcastingService: ── 커밋 뒤 ──
   PotService-)BroadcastingService: asyncBroadcastPotEvent(chat_v1, 참여자, 팟 이름, 보낸 사람)
   Note over BroadcastingService: flow/pot-event-broadcast.md
   WebsocketService-->>Client: send_chat_res OK

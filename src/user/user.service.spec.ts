@@ -4,7 +4,6 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import { mock, mockDatabase, userContext } from "../../test/support/mock";
-import { BaseResultDto } from "@src/global/dto/base-result.dto";
 import { UserService } from "./user.service";
 
 describe("UserService", () => {
@@ -204,7 +203,7 @@ describe("UserService", () => {
   describe("withdraw", () => {
     it("removes everything and drops live connections", async () => {
       const s = setup();
-      s.pots.leaveUserFromAllPot.mockResolvedValue(BaseResultDto.OK);
+      s.pots.leaveUserFromAllPot.mockResolvedValue({ leaves: [] });
       s.broadcasting.disconnectUser.mockImplementation(() => {
         throw new Error("ignored");
       });

@@ -193,9 +193,13 @@ cd ..
 bun run start:dev
 ```
 
+### 팟 상태 변경
+
+팟 참여·퇴장·강퇴, 출발 확정, 정산 요청·확인, 채팅 저장, 해산은 같은 팟의 `pot_room` 행을 먼저 잠급니다. 잠금을 얻은 트랜잭션에서 이벤트를 다시 읽고 검증·저장합니다. 마지막 참여자의 퇴장과 해산은 한 번에 커밋하며, 회원 탈퇴는 여러 팟을 pk 오름차순으로 잠급니다. 이벤트 전송은 커밋 후 시작합니다. [API 시퀀스](docs/sequence/README.md)
+
 ### e2e 테스트
 
-일회용 Postgres 에 AppModule 을 띄워 API 흐름을 검증합니다. IdP · FCM · Slack 은 가짜로 바꾸며 `.env` 는 읽지 않습니다.
+일회용 Postgres 에 AppModule 을 띄워 API 흐름을 검증합니다. IdP · FCM · Slack 은 가짜로 바꾸며 `.env` 는 읽지 않습니다. 동시 요청 회귀 테스트는 읽기 순서를 제어하고, 별도 DB 연결로 이벤트 저장 시 팟 행 잠금을 확인합니다.
 
 ```bash
 docker run -d --name potg-e2e-db -e POSTGRES_PASSWORD=password -e POSTGRES_DB=potg_e2e -p 127.0.0.1:55433:5432 postgres:17

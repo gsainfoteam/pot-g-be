@@ -43,22 +43,32 @@ export async function departPot(ctx: E2eContext, host: E2eUser, potPk: string) {
   travelTo(new Date(Date.now() + 2 * HOUR + 11 * 60_000));
 }
 
-// 경쟁 조건을 항상 재현함: count 개의 호출이 모두 읽기를 마친 뒤에야 다음으로 넘어감
+// 동시 읽기를 모으고, 행 잠금으로 읽기가 직렬화되면 타임아웃으로 통과함
 export function readTogether<T extends object>(
   target: T,
   method: keyof T,
   count: number,
+  afterRead?: (index: number, result: any, args: any[]) => void | Promise<void>,
 ) {
   const original = (target[method] as (...args: any[]) => any).bind(target);
   let arrived = 0;
   let release: () => void;
   const gate = new Promise<void>((resolve) => (release = resolve));
+  let firstRead: () => void;
+  const first = new Promise<void>((resolve) => (firstRead = resolve));
   const spy = jest.spyOn(target as any, method as string);
   spy.mockImplementation(async (...args: any[]) => {
     const result = await original(...args);
-    if (++arrived === count) release();
+    const index = ++arrived;
+    if (index === 1) {
+      firstRead();
+      const timeout = setTimeout(release, 500);
+      void gate.then(() => clearTimeout(timeout));
+    }
+    if (index === count) release();
     await gate;
+    await afterRead?.(index, result, args);
     return result;
   });
-  return spy;
+  return first;
 }

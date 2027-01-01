@@ -1,10 +1,11 @@
-import { createE2eApp, E2eContext, E2eUser } from "./support/app";
+import { createE2eApp, E2eContext, E2eUser, waitFor } from "./support/app";
 import {
   createPot,
   departPot,
   readTogether,
   UNKNOWN,
 } from "./support/fixtures";
+import { fofoChatReservation } from "@drizzle-schema/fofo-chat-reservation";
 import { userBank } from "@drizzle-schema/user-bank";
 import { eq } from "drizzle-orm";
 import { DatabaseService } from "@src/database/database.service";
@@ -205,16 +206,7 @@ describe("accounting edge cases", () => {
     expect(result.result).toBe("OK");
   });
 
-  // 아래는 알려진 버그를 지금 동작 그대로 고정. 고치면 실패하므로 그때 바꿈
-  it("known bug: lets the requester ask themselves to pay", async () => {
-    const id = await departed([b]);
-
-    const res = await post(a, `accounting/pot/${id}/request`, request([a]));
-
-    expect(res.result).toBe("OK");
-  });
-
-  it("known bug: accepts two requesters at the same time", async () => {
+  it("accepts only one of three concurrent accounting requests", async () => {
     const id = await departed([b, c]);
     const repository = ctx.app.get(PotEventRepository);
     readTogether(repository, "findByIdWithoutChat", 3);
@@ -229,7 +221,50 @@ describe("accounting edge cases", () => {
       ),
     );
 
-    expect(results.map((r) => r.result)).toEqual(["OK", "OK", "OK"]);
+    expect(results.map((r) => r.result).sort()).toEqual([
+      "AlreadyRequested",
+      "AlreadyRequested",
+      "OK",
+    ]);
+  });
+
+  it("schedules auto-archive when two concurrent confirmations pay the remaining balance", async () => {
+    const id = await departed();
+    expect(
+      (await post(a, `accounting/pot/${id}/request`, request([b, c]))).result,
+    ).toBe("OK");
+    readTogether(ctx.app.get(PotEventRepository), "findByIdWithoutChat", 2);
+    const responses = await Promise.all(
+      [b, c].map((payer) =>
+        post(a, `accounting/pot/${id}/confirm`, {
+          accounting_results: [{ user_pk: payer.id, accounting_done: true }],
+        }),
+      ),
+    );
+    expect(responses.map((response) => response.result)).toEqual(["OK", "OK"]);
+    const reservations = await waitFor(
+      () =>
+        ctx.db
+          .select()
+          .from(fofoChatReservation)
+          .where(eq(fofoChatReservation.potFk, id)),
+      (rows) =>
+        rows.some((row) => row.fofoChatMsgType === "popo-auto-archive-v1"),
+    );
+    expect(
+      reservations.filter(
+        (row) => row.fofoChatMsgType === "popo-auto-archive-v1",
+      ),
+    ).toHaveLength(1);
+  });
+
+  // 아래는 알려진 버그를 지금 동작 그대로 고정. 고치면 실패하므로 그때 바꿈
+  it("known bug: lets the requester ask themselves to pay", async () => {
+    const id = await departed([b]);
+
+    const res = await post(a, `accounting/pot/${id}/request`, request([a]));
+
+    expect(res.result).toBe("OK");
   });
 
   it("known bug: answers 500 before departure confirmation or for a nonmember target", async () => {

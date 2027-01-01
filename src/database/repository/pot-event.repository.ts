@@ -43,7 +43,7 @@ export class PotEventRepository {
       .select()
       .from(potEvent)
       .where(and(eq(potEvent.potFk, potPk), not(eq(potEvent.type, "chat_v1"))))
-      .orderBy(asc(potEvent.timestamp));
+      .orderBy(asc(potEvent.timestamp), asc(potEvent.id));
 
     const potEvents = result.map((event) => PotEventFactory.toModel(event));
 
@@ -76,14 +76,14 @@ export class PotEventRepository {
         .select()
         .from(potEvent)
         .where(and(eq(potEvent.potFk, potPk), lte(potEvent.timestamp, before)))
-        .orderBy(desc(potEvent.timestamp))
+        .orderBy(desc(potEvent.timestamp), desc(potEvent.id))
         .limit(limit);
     } else {
       result = await this.db.db
         .select()
         .from(potEvent)
         .where(eq(potEvent.potFk, potPk))
-        .orderBy(desc(potEvent.timestamp))
+        .orderBy(desc(potEvent.timestamp), desc(potEvent.id))
         .limit(limit);
     }
 
@@ -109,7 +109,7 @@ export class PotEventRepository {
       .select()
       .from(potEvent)
       .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(asc(potEvent.timestamp));
+      .orderBy(asc(potEvent.timestamp), asc(potEvent.id));
 
     return result.map((event) => PotEventFactory.toModel(event));
   }

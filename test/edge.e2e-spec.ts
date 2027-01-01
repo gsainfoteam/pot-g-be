@@ -117,6 +117,7 @@ describe("edge cases: tokens, boundaries, bad input and races", () => {
   it("confirms the departure only once when requested concurrently", async () => {
     const id = await createPot(ctx, a, [b]);
     const body = { departure_time: new Date(Date.now() + 2 * HOUR) };
+    readTogether(ctx.app.get(PotEventRepository), "findByIdWithoutChat", 3);
 
     const results = await Promise.all(
       [1, 2, 3].map(() =>
@@ -133,8 +134,7 @@ describe("edge cases: tokens, boundaries, bad input and races", () => {
     expect(results.filter((r) => r.result === "OK")).toHaveLength(1);
   });
 
-  // 아래는 알려진 버그를 지금 동작 그대로 고정. 고치면 실패하므로 그때 바꿈
-  it("known bug: overfills a pot when users join at the same time", async () => {
+  it("admits only as many concurrent joins as the capacity allows", async () => {
     const guests = await Promise.all(
       ["g1", "g2", "g3", "g4"].map((name) => ctx.login(name)),
     );
@@ -142,16 +142,22 @@ describe("edge cases: tokens, boundaries, bad input and races", () => {
 
     readTogether(ctx.app.get(PotEventRepository), "findByIdWithoutChat", 4);
 
-    await Promise.all(
+    const results = await Promise.all(
       guests.map((g) =>
         ctx.call("post", `/api/v1/pot/${id}/in`, 201, g.token, {}),
       ),
     );
 
-    // 방장 + 4명, 정원은 2
-    expect(await members(id)).toBe(5);
+    expect(results.map((r) => r.result).sort()).toEqual([
+      "OK",
+      "PotFull",
+      "PotFull",
+      "PotFull",
+    ]);
+    expect(await members(id)).toBe(2);
   });
 
+  // 아래는 알려진 버그를 지금 동작 그대로 고정. 고치면 실패하므로 그때 바꿈
   it("known bug: creates duplicate users on concurrent first logins", async () => {
     const login = () =>
       ctx.call("post", "/api/v1/user/login", 201, undefined, {
