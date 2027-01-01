@@ -1,9 +1,11 @@
+import { ApiExcludeController } from "@nestjs/swagger";
 import { Body, Controller, Get, Patch, UseGuards } from "@nestjs/common";
 import { AppVersionService } from "@src/app-version/app-version.service";
 import { VersionDto } from "@src/app-version/dto/version.dto";
 import { VersionUpdateDto } from "@src/app-version/dto/version.update.dto";
 import { ManagerGuard } from "@src/auth/guard/manager.guard";
 
+@ApiExcludeController()
 @Controller("/api/manager/v1/version")
 @UseGuards(ManagerGuard)
 export class AppVersionManagerController {
