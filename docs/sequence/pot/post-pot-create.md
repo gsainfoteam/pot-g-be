@@ -7,6 +7,7 @@ sequenceDiagram
   autonumber
   actor Client
   participant Guard as UserGuard
+  participant Pipe as ValidationPipe
   participant Controller as PotController
   participant PotService
   participant RouteService
@@ -15,7 +16,11 @@ sequenceDiagram
 
   Client->>Guard: POST /api/v1/pot/create
   Note over Client,Guard: ref: UserGuard — flow/auth-guards.md<br/>401 Token expired / Invalid token / Token not active / Authentication failed
-  Guard->>Controller: 요청 전달
+  Guard->>Pipe: 본문 검증
+  alt 필수 입력 누락 또는 노선 UUID, 날짜, 인원 정수 형식 오류
+    Pipe--xClient: 400 Bad Request Exception
+  end
+  Pipe->>Controller: 요청 전달
   Controller->>PotService: createPot(route_id, starts_at, ends_at, max_count)
   PotService->>RouteService: getRoutesWithStops() (메모리 캐시, 삭제 노선 제외)
   alt 노선 없음
