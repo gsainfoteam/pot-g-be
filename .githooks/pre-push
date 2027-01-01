@@ -74,7 +74,7 @@ check_code() {
   # admin 도 루트에 설치된 도구로 검사한다 (설정은 admin/ 의 것을 사용)
   for dir in "$root" "$root/admin"; do
     (cd "$dir" && "$bin/oxfmt" --check </dev/null >&2) || err "format 검사 실패: $dir 에서 bun run format 실행 후 커밋하세요."
-    (cd "$dir" && "$bin/oxlint" </dev/null >&2) || err "lint 검사 실패: $dir 에서 bun run lint 로 확인하세요."
+    (cd "$dir" && "$bin/oxlint" --disable-nested-config </dev/null >&2) || err "lint 검사 실패: $dir 에서 bun run lint 로 확인하세요."
   done
 }
 

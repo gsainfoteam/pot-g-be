@@ -13,7 +13,7 @@
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
     "start:prod": "npm run db:migrate && node --import ./dist/src/instrumentation.js ./dist/src/main",
-    "lint": "oxlint --fix",
+    "lint": "oxlint --disable-nested-config --fix",
     "test": "jest",
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
