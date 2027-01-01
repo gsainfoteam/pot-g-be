@@ -19,7 +19,9 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/jest/bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "db:migrate": "tsx drizzle/migrate.ts",
-    "db:seed-admin": "tsx drizzle/seed-admin.ts"
+    "db:seed-admin": "tsx drizzle/seed-admin.ts",
+    "db:docs": "scripts/tbls.sh doc --rm-dist",
+    "db:docs:check": "scripts/tbls.sh diff"
   },
   "engines": {
     "npm": ">=10.0.0",

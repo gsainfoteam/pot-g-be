@@ -112,6 +112,21 @@ bun run db:migrate
 bun run db:seed-admin -- <email>@gm.gist.ac.kr superadmin
 ```
 
+### DB 스키마 문서
+
+[`docs/schema/`](docs/schema/README.md)는 [tbls](https://github.com/k1LoW/tbls)로 생성한 테이블 문서와 ER 다이어그램입니다. 직접 고치지 마세요. 스키마를 바꾸면 다시 생성해 함께 커밋합니다. 테이블 · 컬럼 설명은 `.tbls.yml`에 있습니다.
+
+다른 브랜치의 테이블이 섞이지 않도록 일회용 Postgres에서 생성하세요.
+
+```bash
+docker run -d --rm --name potg-schema-docs -e POSTGRES_PASSWORD=password -e POSTGRES_DB=potg -p 127.0.0.1:55433:5432 postgres:17
+export DATABASE_URL=postgresql://postgres:password@localhost:55433/potg
+bun run db:migrate
+bun run db:docs
+bun run db:docs:check
+docker rm -f potg-schema-docs
+```
+
 ### Admin 프론트엔드 설정 및 빌드
 
 potG 백엔드 서버는 `admin/dist` directory의 파일을 통해 관리자 화면을 제공합니다.
