@@ -265,6 +265,7 @@ CI는 `fix/` 브랜치에 develop의 미출시 커밋이 섞였는지는 검사�
 - `fix/*` 브랜치에 `develop`의 미출시 커밋이 섞여 있지 않은지 (최신 `origin/release/v*` 기준).
 - 태그 이름: `dev-v{M.m}.{p}[-접미사]`, `prod-v{M.m}.{p}`만 허용.
 - `prod-v{M.m}.{p}` 태그가 가리키는 커밋이 `origin/release/v{M.m}`에 포함되어 있는지.
+- 브랜치를 push할 때 루트와 `admin/`의 format(oxfmt)·lint(oxlint). 작업 폴더의 파일을 검사하며, 루트에서 `bun install`이 되어 있어야 한다.
 
 검사는 로컬에 있는 `origin/*` 정보를 쓰므로 push 전에 `git fetch`를 해 두어야 정확하다.
 
