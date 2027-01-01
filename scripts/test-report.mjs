@@ -3,18 +3,22 @@ import { existsSync, readFileSync } from "node:fs";
 import { relative } from "node:path";
 
 const read = (path) => JSON.parse(readFileSync(path, "utf8"));
-const { HEAD_SHA = "", RUN_URL = "" } = process.env;
+const {
+  HEAD_SHA = "",
+  RUN_URL = "",
+  REPORT_TITLE = "테스트 결과",
+} = process.env;
 const source = `커밋 ${HEAD_SHA.slice(0, 7)} · [실행 로그](${RUN_URL})`;
 
 // Without this the previous green comment would stay up after a broken build.
 if (!existsSync("test-results.json")) {
-  console.log(`## ❌ 테스트가 실행되지 않았습니다\n\n${source}`);
+  console.log(`## ❌ ${REPORT_TITLE}: 실행되지 않았습니다\n\n${source}`);
   process.exit(0);
 }
 
 const results = read("test-results.json");
 const lines = [
-  `## ${results.success ? "✅" : "❌"} 테스트 결과`,
+  `## ${results.success ? "✅" : "❌"} ${REPORT_TITLE}`,
   "",
   source,
   "",
