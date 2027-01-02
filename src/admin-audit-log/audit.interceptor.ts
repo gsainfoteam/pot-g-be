@@ -48,7 +48,8 @@ export class AuditInterceptor implements NestInterceptor {
     const { user, ip, params } = context
       .switchToHttp()
       .getRequest<Request & { user: ManagerContext }>();
-    const id = params.pk ?? params.type ?? null;
+    // 감사 대상 라우트에는 와일드카드 파라미터가 없어 배열이 오지 않음
+    const id = (params.pk ?? params.type ?? null) as string | null;
     const entry = {
       ...metadata,
       adminEmail: user.email,

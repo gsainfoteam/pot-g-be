@@ -2,18 +2,20 @@ FROM node:24.22.1-alpine AS builder
 
 WORKDIR /app
 
-COPY package*.json ./
+COPY --from=oven/bun:1.4.2-alpine /usr/local/bin/bun /usr/local/bin/bun
+
+COPY package.json bun.lock ./
 COPY .npmrc .npmrc
 
 RUN apk add --no-cache git
 
 RUN --mount=type=secret,id=npm_token,env=NPM_TOKEN \
-  npm install --force
+  bun install --frozen-lockfile
 
-COPY admin/package*.json ./admin/
+COPY admin/package.json admin/bun.lock ./admin/
 
 RUN --mount=type=secret,id=npm_token,env=NPM_TOKEN \
-  npm install --force --prefix admin
+  bun install --frozen-lockfile --cwd admin
 
 COPY . .
 
@@ -37,11 +39,13 @@ WORKDIR /app
 RUN addgroup -g 1001 -S nodejs
 RUN adduser -S nestjs -u 1001
 
-COPY package*.json ./
+COPY --from=oven/bun:1.4.2-alpine /usr/local/bin/bun /usr/local/bin/bun
+
+COPY package.json bun.lock ./
 COPY .npmrc .npmrc
 
 RUN --mount=type=secret,id=npm_token,env=NPM_TOKEN \
-  npm install --omit=dev --force
+  bun install --frozen-lockfile --production
 
 COPY --from=builder --chown=nestjs:nodejs /app/drizzle ./drizzle
 
