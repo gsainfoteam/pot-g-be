@@ -1,3 +1,4 @@
+import { Audit } from "@src/admin-audit-log/audit.decorator";
 import { ApiExcludeController } from "@nestjs/swagger";
 import { Body, Controller, Get, Patch, UseGuards } from "@nestjs/common";
 import { AppVersionService } from "@src/app-version/app-version.service";
@@ -17,6 +18,7 @@ export class AppVersionManagerController {
   }
 
   @Patch()
+  @Audit("app_version_update", "app_version")
   async updateVersion(@Body() req: VersionUpdateDto): Promise<VersionDto> {
     return this.appVersionService.updateVersion(req);
   }

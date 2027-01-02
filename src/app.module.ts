@@ -1,3 +1,4 @@
+import { AdminAuditLogModule } from "@src/admin-audit-log/admin-audit-log.module";
 import { Module } from "@nestjs/common";
 import { join } from "node:path";
 import { ServeStaticModule } from "@nestjs/serve-static";
@@ -25,6 +26,7 @@ import { AdminDashboardModule } from "./admin-dashboard/admin-dashboard.module";
 
 @Module({
   imports: [
+    AdminAuditLogModule,
     ServeStaticModule.forRoot({
       // 빌드 결과물 기준 __dirname: dist/src -> ../../admin/dist
       rootPath: join(__dirname, "..", "..", "admin", "dist"),

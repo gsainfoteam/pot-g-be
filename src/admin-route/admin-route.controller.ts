@@ -1,3 +1,4 @@
+import { Audit } from "@src/admin-audit-log/audit.decorator";
 import {
   Body,
   Controller,
@@ -35,6 +36,7 @@ export class AdminRouteController {
   }
 
   @Post()
+  @Audit("route_create", "route")
   async createRoute(
     @Body() req: CreateRouteRequestDto,
   ): Promise<AdminRouteDto[]> {
@@ -42,11 +44,13 @@ export class AdminRouteController {
   }
 
   @Post("/stop")
+  @Audit("stop_create", "stop")
   async createStop(@Body() req: CreateStopRequestDto): Promise<AdminStopDto> {
     return this.adminRouteService.createStop(req);
   }
 
   @Patch("/stop/:pk")
+  @Audit("stop_update", "stop")
   async updateStop(
     @Param("pk", ParseUUIDPipe) pk: string,
     @Body() req: UpdateStopRequestDto,
@@ -55,6 +59,7 @@ export class AdminRouteController {
   }
 
   @Patch("/:pk/delay-check")
+  @Audit("route_update", "route")
   async updateRouteDelayCheck(
     @Param("pk", ParseUUIDPipe) pk: string,
     @Body() req: UpdateRouteDelayCheckRequestDto,
@@ -63,6 +68,7 @@ export class AdminRouteController {
   }
 
   @Patch("/:pk/deleted")
+  @Audit("route_deleted_update", "route")
   async updateRouteDeleted(
     @Param("pk", ParseUUIDPipe) pk: string,
     @Body() req: UpdateRouteDeletedRequestDto,
@@ -71,6 +77,7 @@ export class AdminRouteController {
   }
 
   @Patch("/:pk")
+  @Audit("route_update", "route")
   async updateRouteName(
     @Param("pk", ParseUUIDPipe) pk: string,
     @Body() req: UpdateRouteNameRequestDto,

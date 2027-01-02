@@ -1,3 +1,4 @@
+import { Audit } from "@src/admin-audit-log/audit.decorator";
 import {
   Controller,
   Get,
@@ -50,6 +51,7 @@ export class AdminPotController {
   }
 
   @Post("/archive-zero-target")
+  @Audit("pot_archive_zero_target", "pot")
   async archiveZeroTargetPots(): Promise<AdminPotArchiveZeroTargetResDto> {
     return this.adminPotService.archiveZeroTargetAccountingPots();
   }

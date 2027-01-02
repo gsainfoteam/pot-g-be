@@ -1,3 +1,4 @@
+import { AdminAuditLogRepository } from "./repository/admin-audit-log.admin.repository";
 import { Module } from "@nestjs/common";
 import { DatabaseModule } from "@src/database/database.module";
 import { AdminAccountRepository } from "@src/admin-database/repository/admin-account.repository";
@@ -25,6 +26,7 @@ import { AdminDashboardRepository } from "./repository/admin-dashboard.repositor
     AdminUserRepository,
     ReportAdminRepository,
     AdminChatViewLogRepository,
+    AdminAuditLogRepository,
     FofoChatMsgAdminRepository,
     FofoChatStatusAdminRepository,
     AdminDashboardRepository,
@@ -37,6 +39,7 @@ import { AdminDashboardRepository } from "./repository/admin-dashboard.repositor
     AdminUserRepository,
     ReportAdminRepository,
     AdminChatViewLogRepository,
+    AdminAuditLogRepository,
     FofoChatMsgAdminRepository,
     FofoChatStatusAdminRepository,
     AdminDashboardRepository,

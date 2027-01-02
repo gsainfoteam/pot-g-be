@@ -91,6 +91,7 @@
 | --- | --- |
 | [DELETE /api/manager/v1/admin-account/:pk](manager/delete-admin-account-id.md) | 관리자 계정 삭제 (superadmin) |
 | [GET /api/manager/v1/admin-account](manager/get-admin-account.md) | 관리자 계정 목록 |
+| [GET /api/manager/v1/audit-log](manager/get-audit-log.md) | 관리자 감사 로그 필터 및 페이지 조회 (superadmin) |
 | [GET /api/manager/v1/auth/me](manager/get-auth-me.md) | 로그인한 매니저의 email 과 현재 role |
 | [GET /api/manager/v1/dashboard/stats](manager/get-dashboard-stats.md) | 기간별 통계 |
 | [GET /api/manager/v1/dashboard/status](manager/get-dashboard-status.md) | 현재 상태 요약 |

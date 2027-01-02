@@ -171,7 +171,7 @@ export async function createE2eApp() {
     // test/setup-env.ts 가 로컬 *_e2e DB 만 허용
     reset: () =>
       db.execute(
-        sql`TRUNCATE "users", "pot_room", "device", "admin_account", "admin_chat_view_log" CASCADE`,
+        sql`TRUNCATE "users", "pot_room", "device", "admin_account", "admin_chat_view_log", "admin_audit_log" CASCADE`,
       ),
     close: async () => {
       await app.close();

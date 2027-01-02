@@ -1,6 +1,10 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { clearAccessToken } from "../lib/auth";
-import { CurrentManagerProvider } from "../lib/current-manager";
+import {
+  CurrentManagerProvider,
+  ROLE_SUPERADMIN,
+  useCurrentManager,
+} from "../lib/current-manager";
 
 const NAV_ITEMS = [
   { to: "/", label: "현황", end: true },
@@ -12,11 +16,21 @@ const NAV_ITEMS = [
   { to: "/users", label: "사용자" },
   { to: "/stats", label: "통계" },
   { to: "/admin-accounts", label: "관리자 계정" },
+  { to: "/audit-logs", label: "감사 로그", superadminOnly: true },
   { to: "/pot-cleanup", label: "일회성 팟 정리" },
 ];
 
 export function DashboardLayout() {
+  return (
+    <CurrentManagerProvider>
+      <DashboardContent />
+    </CurrentManagerProvider>
+  );
+}
+
+function DashboardContent() {
   const navigate = useNavigate();
+  const { role } = useCurrentManager();
 
   const handleLogout = () => {
     clearAccessToken();
@@ -28,7 +42,9 @@ export function DashboardLayout() {
       <aside className="sidebar">
         <div className="sidebar-title">PotG Admin</div>
         <nav className="sidebar-nav">
-          {NAV_ITEMS.map((item) => (
+          {NAV_ITEMS.filter(
+            (item) => !item.superadminOnly || role === ROLE_SUPERADMIN,
+          ).map((item) => (
             <NavLink
               key={item.to}
               to={item.to}
@@ -44,9 +60,7 @@ export function DashboardLayout() {
         </button>
       </aside>
       <main className="main">
-        <CurrentManagerProvider>
-          <Outlet />
-        </CurrentManagerProvider>
+        <Outlet />
       </main>
     </div>
   );

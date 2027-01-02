@@ -38,6 +38,7 @@ FK는 모두 `ON DELETE NO ACTION`입니다.
 | [public.admin_account](public.admin_account.md) | 5 | 어드민 페이지에 로그인할 수 있는 이메일 목록. 앱 유저(users)와 관계없음 | BASE TABLE |
 | [public.admin_chat_view_log](public.admin_chat_view_log.md) | 4 | 어드민이 팟 채팅을 열람한 기록 | BASE TABLE |
 | [public.fofo_chat_delivery](public.fofo_chat_delivery.md) | 11 | 예약 메시지의 전송 작업. 이벤트와 같은 트랜잭션에 저장해 실패하면 재시도하고, 모두 전송하면 삭제 | BASE TABLE |
+| [public.admin_audit_log](public.admin_audit_log.md) | 10 | 관리자 로그인 시도와 관리자 변경 작업의 감사 이력 | BASE TABLE |
 
 ## Stored procedures and functions
 
@@ -59,6 +60,9 @@ FK는 모두 `ON DELETE NO ACTION`입니다.
 | Name | Values |
 | ---- | ------- |
 | public.admin_account_role | admin, superadmin |
+| public.admin_audit_log_action | admin_create, admin_delete, admin_role_update, app_version_update, fofo_message_update, login, pot_archive_zero_target, route_create, route_deleted_update, route_update, stop_create, stop_update |
+| public.admin_audit_log_result | failure, success |
+| public.admin_audit_log_target_type | admin_account, app_version, fofo_message, pot, route, stop |
 | public.popo_action_btn_type | accounting-info-check-btn, accounting-process-btn, accounting-request-btn, delay-check-btn, departure-confirm-btn, taxi-call-btn |
 | public.popo_chat_type | fofo-delay-check-request-v1, popo-accounting-reminder-v1, popo-accounting-request-v1, popo-auto-archive-accounting-fin-v1, popo-auto-archive-no-departure-confirm-v1, popo-auto-archive-v1, popo-departure-confirm-request-v1, popo-departure-confirmed-v1, popo-reminder-taxi-call-v1 |
 | public.pot_event_type | accounting_confirm_v1, accounting_request_v1, archive_v1, chat_v1, create_v1, departure_confirm_v1, popo_chat_v1, user_in_v1, user_kick_v1, user_leave_v1 |
@@ -254,6 +258,18 @@ erDiagram
   timestamp_with_time_zone expires_at
   uuid lease_token
   timestamp_with_time_zone lease_until
+}
+"public.admin_audit_log" {
+  uuid *pk
+  varchar_64_ admin_email
+  admin_audit_log_action action
+  admin_audit_log_target_type target_type
+  varchar_64_ target_id
+  jsonb before
+  jsonb after
+  admin_audit_log_result result
+  varchar_45_ ip
+  timestamp_with_time_zone created_at
 }
 ```
 

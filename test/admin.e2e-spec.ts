@@ -116,6 +116,52 @@ describe("manager API", () => {
     await ctx.call("delete", `${BASE}/admin-account/${pk}`, 200, superToken);
 
     await get("auth/me", 401, temp);
+    expect(
+      await get(
+        "audit-log?action=login&admin_email=temp%40gm.gist.ac.kr",
+        200,
+        superToken,
+      ),
+    ).toMatchObject({
+      total: 1,
+      items: [{ admin_email: "temp@gm.gist.ac.kr", result: "success" }],
+    });
+  });
+
+  it("limits audit log queries to superadmins and records verified login attempts", async () => {
+    await get("audit-log", 403);
+    await ctx.call("post", `${BASE}/auth/login`, 403, undefined, {
+      code: "code:unregistered@gm.gist.ac.kr",
+      redirect_uri: "x",
+      code_verifier: "x",
+    });
+    const logins = await get("audit-log?action=login", 200, superToken);
+    expect(logins.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          admin_email: "super@gm.gist.ac.kr",
+          result: "success",
+          target_type: null,
+          target_id: null,
+          before: null,
+          after: null,
+          ip: expect.any(String),
+          created_at: expect.any(String),
+        }),
+        expect.objectContaining({
+          admin_email: "unregistered@gm.gist.ac.kr",
+          result: "failure",
+          target_type: null,
+          target_id: null,
+          before: null,
+          after: null,
+          ip: expect.any(String),
+          created_at: expect.any(String),
+        }),
+      ]),
+    );
+    await get("audit-log?action=unknown", 400, superToken);
+    await get("audit-log?size=101", 400, superToken);
   });
 
   it("creates and edits stops and routes, and hides deleted routes", async () => {
@@ -171,6 +217,40 @@ describe("manager API", () => {
       }),
     ).toMatchObject({ delay_check_enabled: true });
     await patch(`route/${forward.pk}/deleted`, { is_deleted: true });
+    // 역방향 노선 ID 로도 생성 기록을 찾을 수 있음
+    expect(
+      await get(
+        `audit-log?action=route_create&target_id=${createdRoutes.at(-1)}`,
+        200,
+        superToken,
+      ),
+    ).toMatchObject({ total: 1 });
+    const filter = `audit-log?action=route_update&admin_email=admin%40gm.gist.ac.kr&target_type=route&target_id=${forward.pk}&size=1`;
+    expect(await get(filter, 200, superToken)).toMatchObject({
+      items: [
+        {
+          admin_email: "admin@gm.gist.ac.kr",
+          action: "route_update",
+          target_type: "route",
+          target_id: forward.pk,
+          result: "success",
+          before: { delayCheckEnabled: false },
+          after: { delayCheckEnabled: true },
+        },
+      ],
+      total: 2,
+      page: 0,
+      size: 1,
+    });
+    const namesPage = await get(`${filter}&page=1`, 200, superToken);
+    expect(namesPage.items[0].before).toEqual({
+      shortNameKor: "go",
+      shortNameEng: "go",
+    });
+    expect(namesPage.items[0].after).toEqual({
+      shortNameKor: "new",
+      shortNameEng: "new",
+    });
     expect(await publicIds()).not.toContain(forward.pk);
     expect(
       await patch(`route/stop/${from.pk}`, {

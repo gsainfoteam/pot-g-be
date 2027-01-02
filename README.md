@@ -133,6 +133,8 @@ WHERE delay_check_enabled;
 bun run db:seed-admin -- <email>@gm.gist.ac.kr superadmin
 ```
 
+Superadmin은 `GET /api/manager/v1/audit-log`에서 관리자 로그인과 변경 이력을 조회할 수 있습니다. [감사 로그 API](docs/sequence/manager/get-audit-log.md)
+
 ### 브랜치 전략
 
 브랜치, 태그, 배포 규칙은 [`docs/branch-strategy.md`](docs/branch-strategy.md)를 따릅니다. 저장소를 받은 뒤 한 번 실행하세요. 규칙에 어긋나는 push를 막는 훅이 켜집니다.

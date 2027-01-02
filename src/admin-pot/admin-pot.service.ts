@@ -272,34 +272,44 @@ export class AdminPotService {
 
     const archivedPotPks: string[] = [];
 
-    for (const potRoom of activePotRooms) {
-      if (potRoom.isArchived || potRoom.isDeleted) continue;
+    try {
+      for (const potRoom of activePotRooms) {
+        if (potRoom.isArchived || potRoom.isDeleted) continue;
 
-      const events = await this.potEventAdminRepository.findEventsWithoutChat(
-        potRoom.pk,
-      );
-      if (events.length === 0) continue;
+        const events = await this.potEventAdminRepository.findEventsWithoutChat(
+          potRoom.pk,
+        );
+        if (events.length === 0) continue;
 
-      const pot = PotEventReducer.reduceFromInitial(events);
+        const pot = PotEventReducer.reduceFromInitial(events);
 
-      // AdminPotService.resolveStatus 기준 "ACCOUNTING_DONE" 이면서 미해산인 상태와 동일
-      if (
-        !pot.isArchived &&
-        Boolean(pot.accountingRequestUserId) &&
-        Array.isArray(pot.accountingRequestedUserPks) &&
-        pot.accountingRequestedUserPks.length === 0
-      ) {
-        /*
+        // AdminPotService.resolveStatus 기준 "ACCOUNTING_DONE" 이면서 미해산인 상태와 동일
+        if (
+          !pot.isArchived &&
+          Boolean(pot.accountingRequestUserId) &&
+          Array.isArray(pot.accountingRequestedUserPks) &&
+          pot.accountingRequestedUserPks.length === 0
+        ) {
+          /*
         [AccountingService.processConfirmAccounting을 실행하지 않고 archivePot을 바로 호출하는 이유]
         1. 대상 팟들은 정산 대상자가 0명이므로, 추가로 정산 상태를 변경할 유저가 없습니다.
         2. 해당 기능은 원래라면 해산되어야 했을 팟을 해산시키는 기능이므로, 추가적인 fofo message 발송 불필요합니다.
         3. potService.archivePot(pot)에 팟 해산에 필수적인 로직이 들어있으므로 해당 코드만 실행합니다.
         */
-        const res = await this.potService.archivePot(pot);
-        if (res === BaseResultDto.OK) {
-          archivedPotPks.push(pot.pk);
+          const res = await this.potService.archivePot(pot);
+          if (res === BaseResultDto.OK) {
+            archivedPotPks.push(pot.pk);
+          }
         }
       }
+    } catch (error) {
+      // 팟마다 따로 커밋되므로, 감사 로그(AuditInterceptor)에 이미 해산한 팟을 넘긴다.
+      if (archivedPotPks.length) {
+        Object.assign(error as object, {
+          auditAfter: { archived_pot_pks: archivedPotPks },
+        });
+      }
+      throw error;
     }
 
     return {

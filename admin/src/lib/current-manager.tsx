@@ -6,8 +6,12 @@ import {
   useState,
 } from "react";
 import { api, ApiError } from "./api";
+import { clearAccessToken } from "./auth";
 
 export type CurrentManager = { email: string; role: number };
+
+// 서버의 AdminAccountRole enum 값과 맞춰야 합니다.
+export const ROLE_SUPERADMIN = 1;
 
 const CurrentManagerContext = createContext<CurrentManager | null>(null);
 
@@ -44,6 +48,15 @@ export function CurrentManagerProvider({
         <p className="error-text">{error}</p>
         <button className="button secondary small" onClick={load}>
           다시 시도
+        </button>
+        <button
+          className="button secondary small"
+          onClick={() => {
+            clearAccessToken();
+            window.location.replace("/login");
+          }}
+        >
+          로그아웃
         </button>
       </>
     );
